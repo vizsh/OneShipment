@@ -11,6 +11,8 @@ export const EXAMPLES = [
   GOLDEN_TEXT,
   'Ship 18 tonnes of forged crankshafts from our Pune factory to Hamburg by sea, FOB, ready by 20 Jan.',
   'Export 40,000 kg of pharma APIs from Ahmedabad to Rotterdam by sea and store them near the port for 30 days.',
+  'Send 6 containers of cotton yarn from Tiruppur to Felixstowe, FOB.',
+  'Customs raised a query on our shipping bill at Nhava Sheva and the LEO is pending. The vessel cut-off is tomorrow at 10 am.',
 ];
 
 export const GOLDEN_INTENT: ShipmentIntent = {

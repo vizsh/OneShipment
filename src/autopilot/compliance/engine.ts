@@ -40,8 +40,11 @@ export function triggers(intent: ShipmentIntent, answers: Answers = {}): Set<Rul
   if ((intent.origin?.country ?? intent.exportPort?.country ?? 'IN') === 'IN' && intent.services.includes('export_customs')) t.add('export_from_india');
   if (intent.cargoCategory === 'defence_military') t.add('defence_military');
   if (hasExplosives(intent, answers)) t.add('explosives');
-  if (EU.has(intent.destination?.country ?? '') || EU.has(intent.importPort?.country ?? '')) t.add('eu_import');
+  // EU import rules apply when import clearance is ours to arrange (on most Incoterms it is the buyer's).
+  if ((EU.has(intent.destination?.country ?? '') || EU.has(intent.importPort?.country ?? '')) && intent.services.includes('import_customs')) t.add('eu_import');
   if (answers.cargoForm === 'out_of_gauge') t.add('out_of_gauge');
+  if (intent.cargoCategory === 'pharma' || intent.cargoCategory === 'perishable') t.add('temperature_controlled');
+  if (intent.cargoCategory === 'pharma' && (EU.has(intent.destination?.country ?? '') || EU.has(intent.importPort?.country ?? '')) && /\bapis?\b|active (pharmaceutical )?(ingredient|substance)|bulk drug/i.test(intent.commodity)) t.add('pharma_eu');
   return t;
 }
 

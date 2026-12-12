@@ -48,7 +48,8 @@ export interface Question {
 export function questions(intent: ShipmentIntent): Question[] {
   const out: Question[] = [];
   const m = new Set(intent.missing);
-  if (m.has('equipmentType_or_HS'))
+  // The equipment chips are defence categories; for anything else the broker confirms the HS code.
+  if (m.has('equipmentType_or_HS') && intent.cargoCategory === 'defence_military')
     out.push({
       id: 'equipmentType',
       text: 'What kind of equipment is it? This sets the HS code.',

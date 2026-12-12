@@ -6,6 +6,7 @@ import { Pause, Play, RotateCw, SkipForward, Square } from 'lucide-react';
 import clsx from 'clsx';
 
 import { getEngine } from '@/autopilot/controller';
+import { silence } from '@/autopilot/narrator';
 import { useAutopilot, type Speed } from '@/autopilot/store';
 import { confirmStop, STAGE_TITLE } from './ui';
 
@@ -34,7 +35,10 @@ export function AutopilotControls() {
             <button className={clsx(btn, 'bg-paper')} onClick={() => engine?.resume()}>
               <RotateCw size={12} /> Retry
             </button>
-            <button className={clsx(btn, 'bg-paper')} onClick={() => engine?.skipStage()}>
+            <button className={clsx(btn, 'bg-paper')} onClick={() => {
+              silence();
+              engine?.skipStage();
+            }}>
               <SkipForward size={12} /> Skip stage
             </button>
             <button className={clsx(btn, 'bg-paper text-crimson')} onClick={() => confirmStop(() => getEngine()?.stop())}>
@@ -56,7 +60,10 @@ export function AutopilotControls() {
         <button className={btn} disabled={status === 'awaitingApproval'} onClick={() => (paused ? engine?.resume() : engine?.pause())} aria-keyshortcuts="Space" data-action="pause">
           {paused ? <Play size={13} /> : <Pause size={13} />} {paused ? 'Resume' : 'Pause'}
         </button>
-        <button className={btn} onClick={() => engine?.skipStage()} data-action="skip-stage" title="Skip this stage">
+        <button className={btn} onClick={() => {
+              silence();
+              engine?.skipStage();
+            }} data-action="skip-stage" title="Skip this stage">
           <SkipForward size={13} /> Skip
         </button>
         <button className={clsx(btn, 'hover:text-crimson')} onClick={() => confirmStop(() => getEngine()?.stop())} aria-keyshortcuts="Escape" data-action="stop">

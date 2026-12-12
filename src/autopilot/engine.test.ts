@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SEED, liveRequest } from './controller';
-import { AutopilotEngine, type Connectors, type Effects } from './engine';
+import { AutopilotEngine, offlineConnectors, type Connectors, type Effects } from './engine';
+import { diagnose } from './advisor';
 import { GOLDEN_INTENT } from './golden';
+import { buildIncidentScript } from './incident';
+import { applyAnswers, inferAnswers, localParse } from './localParser';
+import { SCENARIOS } from './scenarios';
 import { extractOffline } from './integrations/booking';
 import { sampleSailings } from './integrations/sailings';
 import { TargetTimeout, type Registry, type TargetEntry, type TargetHandlers } from './registry';
@@ -68,6 +72,38 @@ describe('engine', () => {
     expect(s.approved).toEqual(['first_mile', 'export_customs', 'ocean', 'import_customs', 'on_carriage', 'warehousing']);
     expect(new Set(s.outbound.map((o) => o.gate)).size).toBe(6);
     expect(s.outbound.every((o) => o.simulated)).toBe(true);
+  });
+
+  it('holds an approval that arrives before the engine reaches the gate, and Skip stage drops it', async () => {
+    const script = buildIncidentScript(diagnose(SCENARIOS[3].text)!);
+    const { e } = engine(script);
+    const run = e.start();
+    e.decideGate('approve'); // early: no gate is open yet
+    for (let n = 0; n < 400 && !useAutopilot.getState().approved.includes('first_mile'); n++) await vi.advanceTimersByTimeAsync(250);
+    expect(useAutopilot.getState().approved).toContain('first_mile');
+    // An early decision does not survive a skip: the next gate waits for its own.
+    e.decideGate('approve');
+    e.skipStage();
+    for (let n = 0; n < 400 && useAutopilot.getState().status !== 'awaitingApproval' && useAutopilot.getState().status !== 'done'; n++) await vi.advanceTimersByTimeAsync(250);
+    expect(useAutopilot.getState().status).toBe('awaitingApproval');
+    expect(useAutopilot.getState().approved).not.toContain('ocean');
+    await drive(e);
+    await run;
+    expect(useAutopilot.getState().status).toBe('done');
+  });
+
+  it('plays all four prepared scenarios to the end with every gate approved', async () => {
+    for (const sc of SCENARIOS) {
+      useAutopilot.getState().resetRun();
+      const answers = { ...inferAnswers(sc.text), ...sc.answers };
+      const script = sc.kind === 'incident' ? buildIncidentScript(diagnose(sc.text)!, sc.story) : buildScript(applyAnswers(localParse(sc.text), answers), answers, { story: sc.story });
+      const { e } = engine(script, [], false, offlineConnectors);
+      const run = e.start();
+      await drive(e);
+      await run;
+      expect(useAutopilot.getState().status, sc.id).toBe('done');
+      expect(useAutopilot.getState().outbound.every((o) => o.simulated)).toBe(true);
+    }
   });
 
   it('opens each partner portal after its send, walks it through its phases and closes it', async () => {

@@ -57,7 +57,7 @@ The 5-minute path, plus the driver link on a phone, pay-on-proof escrow on the M
 | "LogiTrack already gives customers visibility." | LogiTrack shows a forwarder's customer what the forwarder records. One Shipment lets every party act and prove its step, including the parties who are not the forwarder's customers. They work together: a shared job can link back to LogiTrack. |
 | "We could build this ourselves." | Yes, and Model C (component licence) is on the table. Model A lets you test demand in weeks before committing a team. |
 | "Our customers will not share data." | Sharing is per job and per field group; rates are never shared by default. The forwarder decides. |
-| "You are a student team." | Agreed. That is why we propose a scoped pilot, a file-based connector first, and an exit decision at day 90. The engine is pure and tested (180 tests), so it moves to a server unchanged. |
+| "You are a student team." | Agreed. That is why we propose a scoped pilot, a file-based connector first, and an exit decision at day 90. The engine is pure and tested (194 tests), so it moves to a server unchanged. |
 | "What about TradeLens?" | TradeLens closed for lack of industry-wide participation. One Shipment is neutral: any forwarder can join, invited seats are free, and data is exportable. Logi-Sys is the first connector, not the only one. |
 
 ### From MSSIDC

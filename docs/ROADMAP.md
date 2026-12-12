@@ -15,10 +15,12 @@ What is built, what comes next, and why. The partner context behind "Next" is in
 | Payments in their own currency, totals in rupees | Built, tested (`money.test.ts`); fixed demo rates |
 | 3D scale model of the corridor for the route panel, landing and messages | Built |
 | Greener-leg planner with CBAM statement | Built on synthetic figures |
-| Partner directory (45 synthetic providers) | Built |
+| Partner directory (58 fictional providers) | Built |
 | Connectors: Tally, SAP B1, Zoho, Odoo, DCSA T&T, CSV; Logi-Sys listed as proposed | Simulated |
 | Command center, outside view, live views, WebGL landing | Built |
 | Autopilot with server-side Claude parsing and offline fallback | Built |
+| Autopilot scenarios told in captions and voice (browser speech) | Built; four prepared scenarios |
+| Autopilot expert read and problem diagnosis (eight problem kinds, two runnable) | Built; rules and tables, indicative figures |
 | Partner portals in the replay (road, customs, ocean) | Built, fictional and labelled |
 | Connectors: Tally XML import | Built, real file import |
 | Connectors: VAHAN checks, e-way bill, shipping bill draft | Built, simulated or draft, labelled |

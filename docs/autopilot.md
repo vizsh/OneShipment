@@ -1,9 +1,12 @@
 # Shipment Autopilot
 
-Describe a shipment in plain English. The autopilot turns it into a plan of legs,
-partners and compliance items, then plays that plan out in the real screens with a
-ghost cursor, stage by stage. Anything that would leave the platform stops at an
-approval gate first. The partner network is simulated, and the UI says so everywhere.
+Describe a shipment, or a problem, in plain English. For a shipment, the autopilot
+works out the route, the partners, the paperwork and what can go wrong, then plays the
+plan out in the real screens with a ghost cursor, stage by stage, telling the story as it
+goes in captions and an optional voice. For a problem ("our truck broke down near
+Lonavala and the cut-off is at 6 pm"), it says what is at stake, sets out the options and
+runs the recovery. Anything that would leave the platform stops at an approval gate
+first. The partner network is simulated, and the UI says so everywhere.
 
 ## Try it
 
@@ -11,13 +14,85 @@ approval gate first. The partner network is simulated, and the UI says so everyw
 npm run dev
 ```
 
-- Open the app and press **Autopilot** (bottom right). Pick an example or type your own.
+- Open the app and press **Autopilot** (bottom right). Pick a prepared scenario, an example, or type your own.
 - Or open `http://127.0.0.1:5173/?autopilot=demo`, which plays the golden sentence with a
   fixed seed. Add `&speed=8` to run it fast (this is what the tests use).
+- Each prepared scenario has its own link: `?autopilot=defence-paris`, `auto-hamburg`,
+  `pharma-rotterdam` or `breakdown-cutoff`. A link starts with captions only; the browser
+  only allows the voice after a click, so press the speaker in the story bar.
 
 Controls during a run: **Space** pauses and resumes, **Esc** stops (after a confirm),
-**Skip** jumps to the next stage, and the speed switch offers 0.5×, 1×, 2× and 4×.
+**Skip** jumps to the next stage, and the speed switch offers 0.5×, 1×, 2×, 4× and 8×.
 A click anywhere outside the autopilot's own UI pauses the run: it always yields to you.
+
+## Prepared scenarios
+
+Four scenarios replay the same way every time: offline parser, fixed answers, fixed seed,
+and a story written for each chapter (`src/autopilot/scenarios.ts`).
+
+| Scenario | Brief | What it shows | Connectors it uses |
+| --- | --- | --- | --- |
+| Controlled cargo to Paris | 1,000 t of defence equipment, Rajkot → Nhava Sheva → Le Havre, barge to Paris, secure storage | Six stages and six gates; quotes go out "subject to export licence" while four items block booking | Tally invoice, VAHAN, e-way bill, broker desk, sailings, booking email |
+| Auto parts to Hamburg | 18 t of crankshafts, Pune → Hamburg, CIF, ready 20 Jan | A clean run. On CIF the buyer clears German customs, so there is no import stage | Tally invoice, VAHAN, e-way bill, broker desk, sailings, booking email |
+| Pharma to Rotterdam | 40 t of APIs, Ahmedabad → Mundra → Rotterdam, DDP, 30 days cold storage | Mundra assumed for Gujarat; DDP puts Dutch import on us; cold chain and the EU written confirmation for APIs | Tally invoice, VAHAN, e-way bill, broker desk, sailings, booking email |
+| Truck down before the cut-off | A loaded truck breaks down near Lonavala on the way to JNPT, cut-off 6 pm | A problem, not a shipment: diagnosis, options, a recovery truck, Part B of the e-way bill for the new vehicle, and a late gate-in or the next sailing | VAHAN, e-way bill Part B, dispatch desk, sailings, booking email |
+
+## The story: captions and voice
+
+The narrator (`src/autopilot/narrator.ts`) tells one line at a time. Captions and voice
+share one clock: the caption lights each word as the voice reaches it (the speech
+engine's word boundaries, or a timer at the voice's pace where the browser gives none),
+and the run does not start a new line until the last one has finished, so no line is cut
+off or skipped. The cursor keeps working while a line is spoken.
+
+- **Speed:** changing the run speed changes the speaking rate (0.92× at 0.5, up to 1.6×
+  at 8). The line restarts from the word it had reached, so nothing is repeated or lost.
+- **Pause, resume, skip, stop:** pause freezes voice and caption on the same word; resume
+  carries on from there; Skip stage and Stop silence the line at once.
+- **Voice:** off by default. The story bar has the speaker toggle, a voice picker (Indian,
+  then British, then American English voices are preferred; natural voices first), skip line
+  and captions. The choice is kept in the browser.
+- **Written forms are spoken as words:** "2 × 20ft" becomes "2 twenty-foot containers",
+  "→" becomes "to", "t" becomes "tonnes".
+- If the browser has no speech engine, or a voice never starts, the captions run alone at
+  a reading pace.
+
+## Expertise: what a seasoned export manager would tell you
+
+**For a shipment**, an **Expert read** card under the brief (`src/autopilot/advisor.ts`)
+gives:
+
+- the route leg by leg, with day ranges: road from surveyed corridor distances, or an
+  estimate (straight line × 1.3, about 400 km a day); customs; the wait for a sailing;
+  the sea leg from a lane table (West India to North Europe 22–30 days, and so on);
+- the likely cost from the partners the plan would ask, one award per stage (indicative
+  demo price bands);
+- the paperwork as a checklist from the compliance rules, with who provides each item;
+- what to watch, each with what to do: licences on controlled cargo, Class 1, cold chain,
+  the EU written confirmation for APIs, out-of-gauge cargo, volumes too big for one vessel,
+  Suez or the Cape, long road legs, a missing Incoterm;
+- tips: e-way bill validity, VGM before cut-off, CIF insurance at 110%, LUT and RoDTEP.
+
+The brief itself is read more deeply: the Incoterm decides the stages (on EXW, FCA and
+FOB the buyer books the ship; only DDP puts import clearance on the seller), an inland
+origin gets its usual export port with a note (Gujarat → Mundra, Maharashtra → Nhava
+Sheva, Tamil Nadu and Karnataka → Chennai), a foreign seaport implies sea freight, and
+"N containers", "CIF", "in containers" or "ready by 20 Jan" answer their own follow-up
+questions. Pharma and perishables add a temperature-controlled warehouse and two
+cold-chain rules.
+
+**For a problem**, `diagnose()` recognises eight kinds: truck breakdown before a cut-off,
+a missed or rolled sailing, a customs query or hold, demurrage and detention, an expired
+e-way bill, documents that disagree, an LC discrepancy and a late payment. It pulls the
+place, port, number of containers, deadline and cargo out of the sentence, and shows the
+stakes, the urgency, the options with their trade-offs (one recommended) and the plan.
+Breakdowns and missed sailings are runnable: **Run the recovery plan** plays them through
+the same screens and gates (`src/autopilot/incident.ts`). The others open the page where
+the fix happens (documents, money or trips).
+
+Everything here is rules and tables, not a model, so each statement can be traced and
+tested. Figures are planning ranges, not quotes; regulatory points are guidance to
+confirm with a licensed customs broker.
 
 ## Partner portals: the other side of a request
 
@@ -229,7 +304,7 @@ in use (`simulatedActive()`).
 ## Tests
 
 ```bash
-npm test                    # unit tests: parser, planner, compliance, matching, script, engine, both parse paths, partner portals, connectors, server routes
+npm test                    # unit tests: parser, planner, compliance, matching, script, engine, both parse paths, partner portals, connectors, server routes, narration text, expert read, diagnosis, the four scenarios
 npm run dev                 # then, in another terminal:
 npm run smoke:autopilot     # Playwright: approve all gates (three partner portals, Tally import, sailings, truck checks, email); then skip the transporter gate and check no portal, truck check or request went to transporters
 ```

@@ -7,8 +7,8 @@
  * it inferred as assumed, and lists what is still missing. The Claude route produces
  * the same shape; this is what runs when that route is unavailable.
  */
-import { BY_LOCODE, COUNTRIES, findPlaces, toPlace, toPort, type GazPlace } from './gazetteer';
-import { MISSING_FIELDS, SERVICES, type Answers, type CargoCategory, type MissingField, type Place, type Port, type Service, type ShipmentIntent } from './types';
+import { BY_LOCODE, COUNTRIES, EXPORT_GATEWAY, findPlaces, regionOf, toPlace, toPort, type GazPlace } from './gazetteer';
+import { INCOTERMS, MISSING_FIELDS, SERVICES, type Answers, type CargoCategory, type MissingField, type Place, type Port, type Service, type ShipmentIntent } from './types';
 
 const UNIT_TO_T: Record<string, number> = { t: 1, ton: 1, tons: 1, tonne: 1, tonnes: 1, mt: 1, kg: 0.001, kgs: 0.001, kilo: 0.001, kilos: 0.001, kilogram: 0.001, kilograms: 0.001 };
 
@@ -51,14 +51,55 @@ function singular(phrase: string): string {
 }
 
 export function parseCommodity(text: string): string | null {
-  const t = text.toLowerCase().replace(/\s+/g, ' ');
+  const flat = text.replace(/\s+/g, ' ');
+  const t = flat.toLowerCase();
   const m =
-    /\b(?:export|ship|send|move|import|transport)\s+(?:(?:about|around|approx\.?|roughly)\s+)?(?:[\d.,]+\s*[a-z]+\s+(?:of\s+)?)?(?:my\s+|our\s+|the\s+)?([a-z][a-z -]*?)\s+(?:to|from|by|via|for|into|out)\b/.exec(t);
+    /\b(?:export|ship|send|move|import|transport|dispatch)\s+(?:(?:about|around|approx\.?|roughly)\s+)?(?:an?\s+)?(?:\d+\s*x\s*\d+\s*(?:ft|foot|')\s+(?:containers?\s+)?(?:of\s+)?|[\d.,]+\s*-?\s*[a-z]+\s+(?:containers?\s+)?(?:of\s+)?)?(?:my\s+|our\s+|the\s+)?([a-z][a-z -]*?)\s+(?:to|from|by|via|for|into|out)\b/.exec(t);
   if (!m) return null;
-  const phrase = m[1].replace(/\b(goods|materials|cargo|stuff)\b$/, (w) => w).trim();
-  if (!phrase || /^(goods|materials|cargo|it|them)$/.test(phrase)) return null;
-  return singular(phrase);
+  const phrase = m[1].trim();
+  if (!phrase || /^(goods|materials|cargo|it|them|stuff)$/.test(phrase)) return null;
+  // Keep the writer's capitals ("pharma APIs", "PVC pipes") unless the whole brief is shouted.
+  const at = m.index + m[0].indexOf(m[1]);
+  const original = flat.slice(at, at + phrase.length);
+  const keep = original !== original.toUpperCase() ? original : phrase;
+  return singular(keep.replace(/^[A-Z][a-z]/, (w) => w.toLowerCase()));
 }
+
+/** "6 containers", "2 x 40ft": a weight to plan with when none is given, as twenty-foot equivalents of 20 t. */
+export function parseContainers(text: string): { tonnes: number; note: string } | null {
+  const m = /(\d+)\s*(?:x\s*)?(?:(20|40)\s*(?:ft|foot|feet|')\s*)?(?:containers?|boxes|fcls?)\b/i.exec(text) ?? /(\d+)\s*x\s*(20|40)\s*(?:ft|foot|')/i.exec(text);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  const teu = m[2] === '40' ? 2 * n : n;
+  return { tonnes: teu * 20, note: `No weight given: planned as ${teu} twenty-foot equivalent${teu === 1 ? '' : 's'} at 20 t each. Tell me the real gross weight.` };
+}
+
+export function parseIncoterm(text: string): string | null {
+  return /\b(fob|cif|dap|exw|fca|cfr|cpt|cip|dpu|ddp)\b/i.exec(text)?.[1].toUpperCase() ?? null;
+}
+
+/**
+ * Answers the brief already gives, so the follow-up chips only ask what is really missing.
+ * Shared by both parser paths.
+ */
+export function inferAnswers(text: string): Answers {
+  const t = text.toLowerCase();
+  const a: Answers = {};
+  if (/\bout[- ]of[- ]gauge\b|\bodc\b|\bover[- ]?dimension\w*|\bbreak ?bulk\b|\bro-?ro\b/.test(t)) a.cargoForm = 'out_of_gauge';
+  else if (/\bcontaineri[sz]ed\b|\bcontainers?\b|\bfcls?\b|\b(20|40)\s*(ft|foot|')/.test(t)) a.cargoForm = 'container';
+  const inc = parseIncoterm(text);
+  if (inc && (INCOTERMS as readonly string[]).includes(inc)) a.incoterm = inc as Answers['incoterm'];
+  if (/\bno (explosives|ammunition|ammo)\b|\bnon[- ]explosive\b/.test(t)) a.containsExplosives = false;
+  const ready = /\bready (?:by|on|from)\s+(\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)/.exec(t);
+  if (ready) a.readyDate = ready[1].replace(/\b\w/g, (c) => c.toUpperCase());
+  return a;
+}
+
+/** Incoterms where the buyer books the main sea or air leg. */
+const BUYER_BOOKS_MAIN = new Set(['EXW', 'FCA', 'FOB']);
+/** Incoterms where the seller clears import customs: only DDP. */
+const SELLER_CLEARS_IMPORT = new Set(['DDP']);
 
 function followedBy(text: string, from: number, words: RegExp): boolean {
   return words.test(text.slice(from, from + 24));
@@ -117,6 +158,19 @@ export function locate(text: string): Located {
     else if (!destination) destination = toPlace(g, kind);
   }
 
+  // "to Hamburg": a port named as the destination is the destination.
+  if (!destination && importPort) destination = { name: importPort.name, region: importPort.region, country: importPort.country, kind: 'port', locode: importPort.locode, assumed: false };
+  // An Indian origin with no port named: assume the region's usual export port, and say so.
+  if (origin && origin.country === 'IN' && origin.kind !== 'port' && !exportPort && destination && destination.country !== 'IN') {
+    const gw = EXPORT_GATEWAY[regionOf(origin) ?? ''] ?? { locode: 'INNSA', why: 'Nhava Sheva is India’s largest container port' };
+    const port = BY_LOCODE[gw.locode];
+    if (port) {
+      exportPort = toPort(port, true);
+      notes.push(`No export port given: assumed ${port.name} (${port.locode}), because ${gw.why}. Change it if your forwarder prefers another.`);
+    }
+  }
+  if (origin && origin.kind === 'port' && !exportPort && origin.country === 'IN' && BY_LOCODE[origin.locode ?? '']) exportPort = toPort(BY_LOCODE[origin.locode ?? ''], false);
+
   // A foreign inland destination is reached through its gateway port.
   if (destination && !importPort && destination.kind !== 'port' && destination.country !== (origin?.country ?? 'IN')) {
     const g = hits.find((h) => h.place.name === destination!.name)?.place;
@@ -134,22 +188,34 @@ const MISSING_ORDER = (xs: MissingField[]) => MISSING_FIELDS.filter((s) => xs.in
 
 export function localParse(text: string, answers: Answers = {}): ShipmentIntent {
   const t = text.toLowerCase();
-  const tonnes = parseQuantity(text);
-  const mainMode = parseMode(text);
+  const containers = parseContainers(text);
+  const tonnes = parseQuantity(text) ?? containers?.tonnes ?? null;
   const cargoCategory = parseCategory(text);
   const commodity = parseCommodity(text) ?? '';
   const { origin, destination, exportPort, importPort, notes } = locate(text);
+  if (parseQuantity(text) == null && containers) notes.push(containers.note);
+  let mainMode = parseMode(text);
   const international = !!destination && destination.country !== (origin?.country ?? 'IN');
+  if (!mainMode && international && importPort && BY_LOCODE[importPort.locode ?? '']?.kind === 'port') {
+    mainMode = 'sea';
+    notes.push(`No mode given: assumed sea freight to ${importPort.name}. Say "by air" if it is urgent or light.`);
+  }
   const exporting = /\bexport/.test(t) || international;
+  const incoterm = parseIncoterm(text);
 
   const services: Service[] = [];
   if (origin && origin.kind !== 'port' && (exportPort || /\b(transport|truck|haul|trucking|pick ?up|carry)\w*/.test(t))) services.push('first_mile_transport');
   if (exporting) services.push('export_customs');
-  if (mainMode === 'sea') services.push('ocean_freight');
-  if (mainMode === 'air') services.push('air_freight');
-  if (international) services.push('import_customs');
+  const buyerBooksMain = !!incoterm && BUYER_BOOKS_MAIN.has(incoterm) && !/\b(book|arrange|need)\w*\s+(the\s+)?(ship|vessel|sea|ocean|freight)/.test(t);
+  if (buyerBooksMain) notes.push(`On ${incoterm}, your buyer books and pays the main ${mainMode === 'air' ? 'air' : 'sea'} freight. I plan your side up to the port, and you still need the vessel's cut-offs from them.`);
+  else if (mainMode === 'sea') services.push('ocean_freight');
+  else if (mainMode === 'air') services.push('air_freight');
+  // Import clearance is the importer's job on every Incoterm except DDP.
+  if (international && (!incoterm || SELLER_CLEARS_IMPORT.has(incoterm))) services.push('import_customs');
+  else if (international && incoterm) notes.push(`On ${incoterm}, the buyer clears import customs at ${importPort?.name ?? 'destination'}; it is left out of the plan.`);
   let onCarriage: ShipmentIntent['onCarriage'] = null;
-  if (destination && importPort && destination.kind !== 'port') {
+  const sellerDelivers = !incoterm || ['DAP', 'DPU', 'DDP'].includes(incoterm);
+  if (destination && importPort && destination.kind !== 'port' && sellerDelivers) {
     services.push('on_carriage');
     onCarriage = { options: BY_LOCODE[importPort.locode ?? '']?.onward ?? ['road'], chosen: null };
   }
@@ -172,10 +238,10 @@ export function localParse(text: string, answers: Answers = {}): ShipmentIntent 
   if (!destination) missing.push('destination');
   if (!mainMode && international) missing.push('mainMode');
   if (!/\bhs\s*(code)?\s*\d{4}/.test(t)) missing.push('equipmentType_or_HS');
-  if (!/\bcontaineri[sz]\w*|\bcontainers?\b|\bbreak ?bulk\b|\bout of gauge\b|\bodc\b|\bro-?ro\b/.test(t)) missing.push('containerisable');
+  if (!/\bcontaineri[sz]\w*|\bcontainers?\b|\bfcls?\b|\b(20|40)\s*(ft|foot|')|\bbreak ?bulk\b|\bout[- ]of[- ]gauge\b|\bodc\b|\bover[- ]?dimension\w*|\bro-?ro\b/.test(t)) missing.push('containerisable');
   if (cargoCategory === 'defence_military' && !/\bammunition|explosive|munition/.test(t)) missing.push('containsExplosives');
   if (!/\b(by|on|before|from)\s+(\d{1,2}(st|nd|rd|th)?\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|\b\d{4}-\d{2}-\d{2}\b|\bnext (week|month)\b/.test(t)) missing.push('readyDate');
-  if (!/\b(fob|cif|dap|exw|fca|cfr|cpt|cip|dpu|ddp)\b/.test(t)) missing.push('incoterm');
+  if (!incoterm) missing.push('incoterm');
   if (exporting && !/\b(buyer|consignee|end[- ]user)\b/.test(t)) missing.push('buyerAndEndUser');
   if (warehousing && warehousing.durationDays == null) missing.push('warehouseDuration');
 

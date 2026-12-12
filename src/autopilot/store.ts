@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 
 import type { Capability } from '@/data/providers';
+import type { Diagnosis } from './advisor';
 import type { Email } from './integrations/booking';
 import type { ExtractOutcome } from './integrations/clients';
 import type { SailingsResult } from './integrations/sailings';
@@ -137,6 +138,10 @@ export interface Brief {
   reason: string | null;
   parsing: boolean;
   error: string | null;
+  /** A prepared scenario being played, by id. */
+  scenario?: string | null;
+  /** The brief describes a problem: what the advisor made of it. */
+  diagnosis?: Diagnosis | null;
 }
 
 export interface CursorState {

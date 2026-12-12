@@ -5,7 +5,7 @@
  */
 import type { StageId } from '../types';
 
-export type RuleTrigger = 'export_from_india' | 'defence_military' | 'explosives' | 'eu_import' | 'out_of_gauge';
+export type RuleTrigger = 'export_from_india' | 'defence_military' | 'explosives' | 'eu_import' | 'out_of_gauge' | 'temperature_controlled' | 'pharma_eu';
 export type WhoProvides = 'exporter' | 'cha' | 'forwarder' | 'transporter' | 'authority' | 'buyer' | 'importer' | 'insurer';
 
 export interface Rule {
@@ -52,8 +52,14 @@ export const RULES: Rule[] = [
 
   // EU import.
   { id: 'eori', title: 'EORI number of the importer', authority: 'EU customs', appliesWhen: 'eu_import', stage: 'destination', blocking: false, whoProvides: 'importer', note: 'Held by the importer of record.', verify: true },
-  { id: 'eu-decl', title: 'Import customs declaration', authority: 'French customs (DGDDI)', appliesWhen: 'eu_import', stage: 'destination', blocking: false, whoProvides: 'cha', note: 'Lodged by the French broker.', verify: true },
-  { id: 'eu-vat', title: 'Import VAT and duties', authority: 'French customs (DGDDI)', appliesWhen: 'eu_import', stage: 'destination', blocking: false, whoProvides: 'importer', note: 'Depends on HS code and Incoterm.', verify: true },
+  { id: 'eu-decl', title: 'Import customs declaration', authority: 'Customs of the EU member state of arrival', appliesWhen: 'eu_import', stage: 'destination', blocking: false, whoProvides: 'cha', note: 'Lodged by the broker at the port of arrival.', verify: true },
+  { id: 'eu-vat', title: 'Import VAT and duties', authority: 'Customs of the EU member state of arrival', appliesWhen: 'eu_import', stage: 'destination', blocking: false, whoProvides: 'importer', note: 'Depends on HS code and Incoterm.', verify: true },
+
+  // Temperature-controlled cargo (pharma, perishables).
+  { id: 'cold-chain', title: 'Temperature range and data loggers', authority: 'Exporter / buyer (GDP for medicines)', appliesWhen: 'temperature_controlled', stage: 'ocean', blocking: false, whoProvides: 'exporter', note: 'State the range on every request; reefer or insulated containers, with a logger in each.', verify: false },
+  { id: 'cold-insurance', title: 'Cargo insurance covering temperature excursions', authority: 'Insurer', appliesWhen: 'temperature_controlled', stage: 'ocean', blocking: false, whoProvides: 'insurer', note: 'Standard cover may exclude spoilage; ask for it by name.', verify: false },
+  // Active pharmaceutical ingredients into the EU.
+  { id: 'api-wc', title: 'Written confirmation for active substances (EU)', authority: 'CDSCO, India, for the EU importer', appliesWhen: 'pharma_eu', stage: 'compliance', document: { kind: 'upload', name: 'Written confirmation (APIs)' }, blocking: false, whoProvides: 'exporter', note: 'The EU importer cannot release imported APIs without it, unless the manufacturing country is on the EU list. Get it before the ship sails.', verify: true },
 
   // Out of gauge.
   { id: 'survey', title: 'Route survey', authority: 'Transporter', appliesWhen: 'out_of_gauge', stage: 'first_mile', blocking: false, whoProvides: 'transporter', note: 'Bridges, wires and turns on the road leg.', verify: false },

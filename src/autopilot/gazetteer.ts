@@ -53,10 +53,74 @@ export const PLACES: GazPlace[] = [
   { key: 'hamburg', name: 'Hamburg', aliases: ['hamburg'], region: 'Hamburg', regionCode: 'DE-HH', country: 'DE', kind: 'port', locode: 'DEHAM', onward: ['road', 'rail'] },
   { key: 'rotterdam', name: 'Rotterdam', aliases: ['rotterdam'], region: 'South Holland', regionCode: 'NL-ZH', country: 'NL', kind: 'port', locode: 'NLRTM', onward: ['road', 'rail'] },
   { key: 'berlin', name: 'Berlin', aliases: ['berlin'], region: 'Berlin', regionCode: 'DE-BE', country: 'DE', kind: 'city', locode: 'DEBER', gateway: 'DEHAM' },
+
+  // More Indian origins. City UN/LOCODEs are left out where they are not needed: coverage uses the region code.
+  { key: 'vadodara', name: 'Vadodara', aliases: ['vadodara', 'baroda'], region: 'Gujarat', regionCode: 'IN-GJ', country: 'IN', kind: 'city', locode: null },
+  { key: 'surat', name: 'Surat', aliases: ['surat'], region: 'Gujarat', regionCode: 'IN-GJ', country: 'IN', kind: 'city', locode: null },
+  { key: 'morbi', name: 'Morbi', aliases: ['morbi', 'morvi'], region: 'Gujarat', regionCode: 'IN-GJ', country: 'IN', kind: 'city', locode: null },
+  { key: 'nashik', name: 'Nashik', aliases: ['nashik', 'nasik'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'kolhapur', name: 'Kolhapur', aliases: ['kolhapur'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'aurangabad', name: 'Chhatrapati Sambhajinagar', aliases: ['aurangabad', 'sambhajinagar', 'chhatrapati sambhajinagar'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'chakan', name: 'Chakan', aliases: ['chakan'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'lonavala', name: 'Lonavala', aliases: ['lonavala', 'lonavla', 'khandala'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'panvel', name: 'Panvel', aliases: ['panvel'], region: 'Maharashtra', regionCode: 'IN-MH', country: 'IN', kind: 'city', locode: null },
+  { key: 'ludhiana', name: 'Ludhiana', aliases: ['ludhiana'], region: 'Punjab', regionCode: 'IN-PB', country: 'IN', kind: 'city', locode: null },
+  { key: 'jaipur', name: 'Jaipur', aliases: ['jaipur'], region: 'Rajasthan', regionCode: 'IN-RJ', country: 'IN', kind: 'city', locode: null },
+  { key: 'moradabad', name: 'Moradabad', aliases: ['moradabad'], region: 'Uttar Pradesh', regionCode: 'IN-UP', country: 'IN', kind: 'city', locode: null },
+  { key: 'kanpur', name: 'Kanpur', aliases: ['kanpur'], region: 'Uttar Pradesh', regionCode: 'IN-UP', country: 'IN', kind: 'city', locode: null },
+  { key: 'tiruppur', name: 'Tiruppur', aliases: ['tiruppur', 'tirupur'], region: 'Tamil Nadu', regionCode: 'IN-TN', country: 'IN', kind: 'city', locode: null },
+  { key: 'coimbatore', name: 'Coimbatore', aliases: ['coimbatore'], region: 'Tamil Nadu', regionCode: 'IN-TN', country: 'IN', kind: 'city', locode: null },
+  { key: 'bengaluru', name: 'Bengaluru', aliases: ['bengaluru', 'bangalore'], region: 'Karnataka', regionCode: 'IN-KA', country: 'IN', kind: 'city', locode: null },
+  { key: 'hyderabad', name: 'Hyderabad', aliases: ['hyderabad'], region: 'Telangana', regionCode: 'IN-TG', country: 'IN', kind: 'city', locode: null },
+  { key: 'kolkata', name: 'Kolkata', aliases: ['kolkata', 'calcutta'], region: 'West Bengal', regionCode: 'IN-WB', country: 'IN', kind: 'port', locode: 'INCCU' },
+  { key: 'visakhapatnam', name: 'Visakhapatnam', aliases: ['visakhapatnam', 'vizag'], region: 'Andhra Pradesh', regionCode: 'IN-AP', country: 'IN', kind: 'port', locode: 'INVTZ' },
+  { key: 'kochi', name: 'Kochi', aliases: ['kochi', 'cochin'], region: 'Kerala', regionCode: 'IN-KL', country: 'IN', kind: 'port', locode: 'INCOK' },
+
+  // More destinations.
+  { key: 'antwerp', name: 'Antwerp', aliases: ['antwerp', 'antwerpen'], region: 'Flanders', regionCode: 'BE-VLG', country: 'BE', kind: 'port', locode: 'BEANR', onward: ['road', 'rail'] },
+  { key: 'felixstowe', name: 'Felixstowe', aliases: ['felixstowe'], region: 'England', regionCode: 'GB-ENG', country: 'GB', kind: 'port', locode: 'GBFXT', onward: ['road', 'rail'] },
+  { key: 'london', name: 'London', aliases: ['london'], region: 'England', regionCode: 'GB-ENG', country: 'GB', kind: 'city', locode: 'GBLON', gateway: 'GBFXT' },
+  { key: 'jebel ali', name: 'Jebel Ali', aliases: ['jebel ali'], region: 'Dubai', regionCode: 'AE-DU', country: 'AE', kind: 'port', locode: 'AEJEA', onward: ['road'] },
+  { key: 'dubai', name: 'Dubai', aliases: ['dubai'], region: 'Dubai', regionCode: 'AE-DU', country: 'AE', kind: 'city', locode: 'AEDXB', gateway: 'AEJEA' },
+  { key: 'singapore', name: 'Singapore', aliases: ['singapore'], region: 'Singapore', regionCode: 'SG', country: 'SG', kind: 'port', locode: 'SGSIN', onward: ['road'] },
+  { key: 'new york', name: 'New York', aliases: ['new york', 'newark'], region: 'New York', regionCode: 'US-NY', country: 'US', kind: 'port', locode: 'USNYC', onward: ['road', 'rail'] },
+  { key: 'los angeles', name: 'Los Angeles', aliases: ['los angeles', 'long beach'], region: 'California', regionCode: 'US-CA', country: 'US', kind: 'port', locode: 'USLAX', onward: ['road', 'rail'] },
+  { key: 'munich', name: 'Munich', aliases: ['munich', 'münchen'], region: 'Bavaria', regionCode: 'DE-BY', country: 'DE', kind: 'city', locode: 'DEMUC', gateway: 'DEHAM' },
+  { key: 'frankfurt', name: 'Frankfurt', aliases: ['frankfurt'], region: 'Hesse', regionCode: 'DE-HE', country: 'DE', kind: 'city', locode: 'DEFRA', gateway: 'DEHAM' },
+  { key: 'amsterdam', name: 'Amsterdam', aliases: ['amsterdam'], region: 'North Holland', regionCode: 'NL-NH', country: 'NL', kind: 'city', locode: 'NLAMS', gateway: 'NLRTM' },
 ];
 
+/** The seaport an Indian origin region usually exports through, and why. */
+export const EXPORT_GATEWAY: Record<string, { locode: string; why: string }> = {
+  'IN-GJ': { locode: 'INMUN', why: 'Mundra is the usual container port for Gujarat' },
+  'IN-MH': { locode: 'INNSA', why: 'Nhava Sheva (JNPT) handles most of Maharashtra’s containers' },
+  'IN-PB': { locode: 'INMUN', why: 'north Indian cargo usually reaches Mundra by rail from an inland container depot' },
+  'IN-RJ': { locode: 'INMUN', why: 'Mundra is the nearest large container port to Rajasthan' },
+  'IN-UP': { locode: 'INMUN', why: 'north Indian cargo usually reaches Mundra by rail from an inland container depot' },
+  'IN-DL': { locode: 'INMUN', why: 'Delhi cargo usually reaches Mundra by rail from an inland container depot' },
+  'IN-TN': { locode: 'INMAA', why: 'Chennai is the main container port for Tamil Nadu' },
+  'IN-KA': { locode: 'INMAA', why: 'Bengaluru cargo usually moves through Chennai' },
+  'IN-TG': { locode: 'INNSA', why: 'Hyderabad cargo usually moves through Nhava Sheva or Chennai' },
+};
+
 /** Country names the parser recognises, to tell "paris france" from a street called Paris. */
-export const COUNTRIES: Record<string, string> = { india: 'IN', france: 'FR', germany: 'DE', netherlands: 'NL', holland: 'NL' };
+export const COUNTRIES: Record<string, string> = {
+  india: 'IN',
+  france: 'FR',
+  germany: 'DE',
+  netherlands: 'NL',
+  holland: 'NL',
+  belgium: 'BE',
+  'united kingdom': 'GB',
+  uk: 'GB',
+  england: 'GB',
+  uae: 'AE',
+  'united arab emirates': 'AE',
+  singapore: 'SG',
+  usa: 'US',
+  'united states': 'US',
+  america: 'US',
+};
 
 export const BY_LOCODE: Record<string, GazPlace> = Object.fromEntries(PLACES.filter((p) => p.locode).map((p) => [p.locode as string, p]));
 export const BY_KEY: Record<string, GazPlace> = Object.fromEntries(PLACES.map((p) => [p.key, p]));

@@ -38,8 +38,12 @@ export interface Effects {
   /** Bring the element into view; resolves once scrolling has settled. */
   reveal(el: HTMLElement, signal: AbortSignal): Promise<void>;
   hide(): void;
-  /** Optional: resolves once anything being read aloud has finished. No implementation here yet. */
+  /** Optional: resolves once the story told so far (captions, voice) has finished. */
   settle?(signal: AbortSignal): Promise<void>;
+  /** Optional: tell a line of the story. Never blocks; `settle` waits for it. */
+  say?(text: string): void;
+  /** Optional: the heading the next lines are told under. */
+  chapter?(title: string): void;
 }
 
 export interface EngineOptions {
@@ -82,6 +86,8 @@ export class AutopilotEngine {
   private step$: AbortController | null = null;
   private wake: (() => void)[] = [];
   private decide: ((d: Decision) => void) | null = null;
+  /** A gate decision that arrived before the engine was waiting for it. */
+  private early: Decision | null = null;
   private skipTo: number | null = null;
   private approvedRequests = new Map<GateId, GateRequest>();
   private rand: () => number;
@@ -123,6 +129,7 @@ export class AutopilotEngine {
   }
 
   stop() {
+    this.early = null;
     if (this.s.status === 'done' || this.s.status === 'stopped' || this.s.status === 'idle') return;
     this.run$.abort();
     this.step$?.abort();
@@ -137,6 +144,7 @@ export class AutopilotEngine {
 
   /** Skip to the next stage. Gates in the skipped part are recorded as skipped, not sent. */
   skipStage() {
+    this.early = null;
     const steps = this.script.steps;
     let j = this.i + 1;
     while (j < steps.length && steps[j].kind !== 'chapter') j++;
@@ -148,7 +156,9 @@ export class AutopilotEngine {
   }
 
   decideGate(d: Decision) {
-    this.decide?.(d);
+    // A decision made on the card before the engine reached the gate is kept for it.
+    if (this.decide) this.decide(d);
+    else this.early = d;
   }
 
   private markSkipped(from: number, to: number) {
@@ -205,6 +215,8 @@ export class AutopilotEngine {
         return;
       }
     }
+    await this.o.effects.settle?.(this.run$.signal);
+    if (this.run$.signal.aborted) return;
     this.s.patch({ status: 'done', stepIndex: steps.length, gate: null });
     this.s.log_('done', 'Mission complete.');
     this.o.effects.hide();
@@ -257,12 +269,19 @@ export class AutopilotEngine {
     const log = this.s.log_;
     switch (step.kind) {
       case 'chapter':
+        // The last chapter's story finishes before the next one starts.
+        await this.o.effects.settle?.(signal);
         this.s.patch({ stage: step.stage });
+        this.o.effects.chapter?.(step.title);
         log('stage', step.title);
         return;
       case 'narrate':
         log('narrate', step.text);
-        await this.sleep(this.scaled(this.o.effects.reducedMotion() ? 300 : 1100), signal);
+        if (this.o.effects.say) {
+          // The cursor carries on while the line is told; the next line waits for this one.
+          await this.tell(step.text, signal);
+          await this.sleep(this.scaled(250), signal);
+        } else await this.sleep(this.scaled(this.o.effects.reducedMotion() ? 300 : 1100), signal);
         return;
       case 'wait':
         await this.sleep(this.scaled(step.ms), signal);
@@ -334,6 +353,20 @@ export class AutopilotEngine {
     }
   }
 
+  /** Tell a line once the one before it has finished. Returns as soon as it starts. */
+  private async tell(text: string, signal: AbortSignal) {
+    const fx = this.o.effects;
+    if (!fx.say) return;
+    await fx.settle?.(signal);
+    if (signal.aborted) throw new Aborted();
+    fx.say(text);
+  }
+
+  /** `tell` without waiting for it to start (a stop simply drops it). */
+  private tellSoon(text: string, signal: AbortSignal) {
+    this.tell(text, signal).catch(() => {});
+  }
+
   /** Resolve with `p`, or reject as soon as the run or step is aborted. */
   private until<V>(p: Promise<V>, signal: AbortSignal): Promise<V> {
     return new Promise<V>((resolve, reject) => {
@@ -363,6 +396,12 @@ export class AutopilotEngine {
     this.s.setWs({ sailings: result });
     await this.target(T.partners.sailings, 'Sailings', signal);
     const first = result.sailings[0];
+    await this.tell(
+      result.source === 'live'
+        ? `I asked Maersk's schedules service for this lane. ${result.sailings.length} sailing${result.sailings.length === 1 ? '' : 's'} came back${first ? `; the next is ${first.vessel}, sailing ${sailingDay(first.etd)}, about ${first.transitDays} days to discharge` : ''}.`
+        : `This is where Maersk's live schedules would appear. There is no carrier key on this machine, so I am showing ${result.sailings.length} sample sailings, clearly labelled, to plan the cut-offs against.`,
+      signal,
+    );
     const next = first ? `; next ${first.vessel} ${first.voyage}, ETD ${sailingDay(first.etd)}, ${first.transitDays} days` : '';
     this.s.log_(
       'connector',
@@ -390,6 +429,11 @@ export class AutopilotEngine {
         'connector',
         `E-way bill: Part A drafted${this.s.ws.invoice ? ' from the Tally invoice' : ''}${eway.km ? `, ${eway.km} km, valid ${eway.validityDays} day${eway.validityDays === 1 ? '' : 's'}` : ''}. ${eway.heldReason ?? (eway.number ? `Generated ${eway.number} (simulated).` : '')}`.trim(),
       );
+      const watch = vehicles.flatMap((v) => v.checks.filter((c) => c.state !== 'ok')).length;
+      this.tellSoon(
+        `${record.providerName} accepted, so before any truck rolls I check its vehicles against the national register, VAHAN: registration, fitness, permit, insurance and pollution certificate. ${watch ? `${watch} item${watch === 1 ? ' needs' : 's need'} watching, and I have flagged ${watch === 1 ? 'it' : 'them'}.` : 'All valid.'} Then I draft the GST e-way bill from the invoice${eway.km ? `: ${eway.km} kilometres, so it is valid for ${eway.validityDays} day${eway.validityDays === 1 ? '' : 's'}` : ''}. ${eway.heldReason ? 'Part B stays on hold until the export licence is filed.' : 'It is ready to generate.'}`,
+        signal,
+      );
     });
   }
 
@@ -412,6 +456,10 @@ export class AutopilotEngine {
       this.s.log_(
         'connector',
         `Email from ${record.providerName} read ${outcome.source === 'claude' ? 'by Claude' : 'offline'}: ${b.bookingRef ?? 'no ref'}, ${b.vessel ?? 'vessel to be confirmed'}${b.etd ? `, ETD ${b.etd}` : ''}, ${b.cutoffs.length} cut-off${b.cutoffs.length === 1 ? '' : 's'} added to the plan.`,
+      );
+      this.tellSoon(
+        `${record.providerName} replied by email, the way carriers usually do. ${outcome.source === 'claude' ? 'Claude read it' : 'The offline reader read it, since no Claude key is set'} and pulled out the booking reference, the vessel and ${b.cutoffs.length} cut-off${b.cutoffs.length === 1 ? '' : 's'}, which now sit on the plan. Nobody has to retype an email.`,
+        signal,
       );
     });
   }
@@ -451,6 +499,7 @@ export class AutopilotEngine {
     try {
       view('inbox');
       this.s.log_('narrate', `Over to ${who}: ${PORTAL_LINE[step.portal]}`);
+      await this.tell(`Over to ${who}. This is their own system: ${PORTAL_LINE[step.portal]}`, signal);
       await this.sleep(this.scaled(1500), signal);
       await this.o.effects.settle?.(signal);
       await this.checkpoint();
@@ -474,12 +523,22 @@ export class AutopilotEngine {
   private async approve(scripted: GateRequest, index: number, signal: AbortSignal): Promise<number | void> {
     const request = this.o.liveRequest ? this.o.liveRequest(scripted) : scripted;
     this.o.effects.hide();
+    const n = request.recipients.length;
+    // Wait for the gate at once, and tell why while waiting: a click on the card must never be lost.
     this.s.patch({ status: 'awaitingApproval', gate: request });
     this.s.log_('gate', `Waiting for your approval: ${request.title}`);
-    const d = await new Promise<Decision>((resolve, reject) => {
-      this.decide = resolve;
-      signal.addEventListener('abort', () => reject(new Aborted()), { once: true });
-    }).finally(() => (this.decide = null));
+    this.tellSoon(
+      `Nothing leaves the platform without you. This request goes to ${n} partner${n === 1 ? '' : 's'}, and you can see exactly what each one gets, and what is held back. Approve it, edit it, or skip it.`,
+      signal,
+    );
+    const early = this.early;
+    this.early = null;
+    const d =
+      early ??
+      (await new Promise<Decision>((resolve, reject) => {
+        this.decide = resolve;
+        signal.addEventListener('abort', () => reject(new Aborted()), { once: true });
+      }).finally(() => (this.decide = null)));
     if (d === 'stop') {
       this.stop();
       throw new Aborted();

@@ -12,7 +12,7 @@ The shared workspace where an Indian exporter, their freight forwarder, customs 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1c2321?logo=typescript&logoColor=3178C6)
 ![Three.js](https://img.shields.io/badge/WebGL-three.js%20%2B%20R3F-1c2321?logo=threedotjs&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7-1c2321?logo=vite&logoColor=FFD62E)
-![Tests](https://img.shields.io/badge/tests-180%20passing-2FA866)
+![Tests](https://img.shields.io/badge/tests-194%20passing-2FA866)
 ![PS1](https://img.shields.io/badge/LogiTHON%202026-Problem%20statement%201-2747B8)
 
 [**Explainer: who it is for and why**](docs/one-shipment-explainer.html) · [**Partner strategy: Softlink Global and MSSIDC**](docs/strategy/README.md) · [All docs](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [PS1 coverage](docs/PS1-COVERAGE.md) · [Seats and flows](docs/PERSONAS.md) · [Glossary](docs/DOMAIN.md) · [Demo script](docs/DEMO-SCRIPT.md) · [Design system](DESIGN.md)
@@ -108,7 +108,7 @@ One Shipment is a **bridge, not a broker**. It moves no cargo and takes no cut o
 | **Notifications** | A bell for each seat: exceptions, reminders, requests and updates, with read state. |
 | **Partner directory** | 45 fictional providers with verified-credential badges (GSTIN, IEC, CHA licence, AEO, EORI) and match scores. |
 | **Outside view** | The photoreal NASA-imagery globe with every corridor and three cameras (corridor, chase, overhead). A watch panel gives speed, local time at the box and the waters ahead with arrival times and synthetic conditions. Street-level 3D live views of six ports and two highways. |
-| **Shipment Autopilot** | Free text → parse (Claude, server-side) → plan → 14 compliance rules → provider matching → drafted requests. A ghost cursor drives the real UI, and nothing is sent without an approval. |
+| **Shipment Autopilot** | Free text → parse (Claude, server-side) → plan → 27 compliance rules → provider matching → drafted requests. A ghost cursor drives the real UI, and nothing is sent without an approval. Four prepared scenarios are told as a story in captions and an optional voice, an expert read gives route, days, cost and risks for any brief, and a problem in plain words ("our truck broke down…") gets a diagnosis and a recovery plan it can run. See [the Autopilot doc](docs/autopilot.md#prepared-scenarios). |
 | **Partner portals in the replay** | After each approved send, the replay cuts to the partner's own (fictional, labelled) system: **Kathiawar Haul · Dispatch Desk** with a lorry-receipt draft per truck and an LR number range; **Arvind Clearing House · Clearance Desk** with the shipping bill draft (port `INNSA1`, items, licences, JSON as received); **Orion Line · Booking Portal** with DCSA Track & Trace events and `22G1` containers. A skipped gate opens no portal. |
 | **Connectors to outside systems** | **Tally** sales-voucher XML import (UTF-16/UTF-8, foreign currency), real and in the browser. **ULIP VAHAN** truck checks and a **GST e-way bill** draft (Part A from the invoice, Part B at dispatch, 1 day per 200 km), simulated and labelled. **Shipping bill** drafted for the broker to file. **Maersk sailings** from `/api/maersk/sailings` with a server-held key, else labelled sample vessels. **Carrier booking email** read by Claude on the server, else an offline reader. The summary lists each with a badge saying how real it is. See [the Autopilot doc](docs/autopilot.md#connectors-outside-systems-in-the-replay). |
 | **Driver magic link** | A phone-sized trip screen: confirm arrival with a photo, report a road hazard. |
@@ -164,7 +164,7 @@ The Compliance tab answers one question: what still stands between this box and 
 | Enter the country | Port of discharge | Title document, importer’s EORI or customs code, import declaration with duty and VAT |
 | Bring the money home | The exporter's bank | Presentation to the bank, realisation certificate (e-BRC) |
 
-Each requirement names who asks for it, who must act and what proves it. Blocked items link to the fix, open items can be requested from the owner, and the list exports as CSV. It is guidance, not legal advice. Autopilot runs its own 14 rules earlier, while a shipment is still a plan ([docs/autopilot.md](docs/autopilot.md)).
+Each requirement names who asks for it, who must act and what proves it. Blocked items link to the fix, open items can be requested from the owner, and the list exports as CSV. It is guidance, not legal advice. Autopilot runs its own 27 rules earlier, while a shipment is still a plan ([docs/autopilot.md](docs/autopilot.md)).
 
 ## Money and currency
 
@@ -273,7 +273,7 @@ npm run dev            # http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typecheck, then production build to `dist/` |
-| `npm test` | 180 Vitest tests: schedule engine, autopilot, glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
+| `npm test` | 194 Vitest tests: schedule engine, autopilot (scenarios, expert read, diagnosis), glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
 | `npm run lint` | ESLint, including the rule that keeps the Anthropic SDK out of the browser |
 | `npm run smoke:autopilot` | Playwright smoke run (needs `playwright` and Chromium): all six gates, the three partner portals, Tally import, sailings, truck checks and email; then a run that skips the transporter gate and must open no road portal or truck checks |
 
@@ -319,7 +319,7 @@ CHANGELOG.md              what changed, by date
 ## Quality bar
 
 - **Types:** TypeScript strict, `tsc -b` clean.
-- **Tests:** 180 passing (`vitest`).
+- **Tests:** 194 passing (`vitest`).
 - **Lint:** 0 errors.
 - **Design:** the Signal-Box Route Panel system in [`DESIGN.md`](DESIGN.md).
   - Enamel ground, graphite type and lamp colours.

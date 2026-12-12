@@ -7,7 +7,11 @@ import { showUsd } from '@/lib/money';
 import { AutopilotEngine, type Connectors, type Effects } from './engine';
 import { extractBooking, loadSailings } from './integrations/clients';
 import { coverCapacity, scoreProvider } from './matching';
+import { useCollab } from '@/store/collab';
+import * as narrator from './narrator';
 import { registry, type TargetEntry } from './registry';
+import { buildIncidentScript } from './incident';
+import { SCENARIO_BY_ID } from './scenarios';
 import { buildScript, type GateRequest, type Script } from './script';
 import { useAutopilot } from './store';
 import { SimulatedTransport, type RequestTransport } from './transport';
@@ -74,7 +78,33 @@ const domEffects: Effects = {
   hide() {
     useAutopilot.getState().setCursor({ visible: false, target: null });
   },
+  say(text) {
+    const n = narrator.useNarration.getState();
+    if (!n.voiceOn && !n.captionsOn) return;
+    narrator.say(text);
+  },
+  chapter(title) {
+    narrator.chapter(title);
+  },
+  settle(signal) {
+    return narrator.settle(signal);
+  },
 };
+
+/* The story follows the run: pause, resume, speed and stop all reach the narrator. */
+narrator.setRateForSpeed(useAutopilot.getState().speed);
+useAutopilot.subscribe((s, prev) => {
+  if (s.speed !== prev.speed) narrator.setRateForSpeed(s.speed);
+  if (s.status === prev.status) return;
+  if (s.status === 'paused') narrator.pause();
+  else if (prev.status === 'paused' && (s.status === 'running' || s.status === 'awaitingApproval')) narrator.resume();
+  else if (s.status === 'stopped' || s.status === 'idle' || s.status === 'error') narrator.silence();
+});
+narrator.useNarration.subscribe((s, prev) => {
+  if (s.voiceOn !== prev.voiceOn || s.voiceURI !== prev.voiceURI) narrator.voiceChanged();
+  // Turning both off mid-run must not leave the engine waiting on a caption clock.
+  if (!s.voiceOn && !s.captionsOn && (prev.voiceOn || prev.captionsOn)) narrator.silence();
+});
 
 /** The server-backed connectors: live where a key is set, labelled fallbacks otherwise. */
 const liveConnectors: Connectors = {
@@ -110,8 +140,15 @@ export function startRun(seed = DEMO_SEED): boolean {
   const intent = s.brief.intent;
   if (!intent) return false;
   stopRun();
+  // The autopilot works the exporter's screens; from a partner's seat, take the exporter's.
+  const seat = useCollab.getState();
+  if (seat.persona !== 'exporter') seat.signIn('exporter');
   s.resetRun();
-  const script = buildScript(intent, s.brief.answers);
+  const scenario = s.brief.scenario ? SCENARIO_BY_ID[s.brief.scenario] : null;
+  const dx = s.brief.diagnosis ?? null;
+  seed = scenario?.seed ?? seed;
+  // A problem runs its recovery plan; a shipment runs its plan, told with the scenario's story if any.
+  const script = dx ? buildIncidentScript(dx, scenario?.story) : buildScript(intent, s.brief.answers, { story: scenario?.story });
   const transport = new SimulatedTransport(seed, () => useAutopilot.getState().speed);
   transport.onReply((id, patch) => {
     const st = useAutopilot.getState();
@@ -128,10 +165,12 @@ export function startRun(seed = DEMO_SEED): boolean {
 
 export function stopRun() {
   current?.engine.stop();
+  narrator.silence();
 }
 
 /** Forget the run entirely (a new brief). Pending simulated replies are cancelled. */
 export function disposeRun() {
+  narrator.silence();
   current?.engine.stop();
   current?.transport.dispose();
   current = null;

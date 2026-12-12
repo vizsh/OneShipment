@@ -4,6 +4,15 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Autopilot: scenarios, story and expertise
+- **Four prepared scenarios** in the Autopilot panel, each with its own link (`?autopilot=<id>`): controlled cargo to Paris, auto parts to Hamburg (CIF), pharma to Rotterdam (DDP, cold chain) and a truck breakdown before the vessel cut-off. Each has a hand-written story per chapter and puts the connectors to work: Tally, VAHAN, e-way bill, the partner portals, sailings and the booking-email reader.
+- **Story in captions and voice:** one line at a time, the caption lighting each word as the voice reaches it. Speed changes the speaking rate mid-line without losing words; pause, resume, skip and stop keep voice and caption together. Voice is off by default, with a voice picker that prefers Indian English.
+- **Expert read** for any brief: route and days per leg, likely cost from partner price bands, the paperwork checklist, what to watch with what to do, and tips.
+- **Problems in plain words:** eight kinds recognised (breakdown before cut-off, missed sailing, customs hold, demurrage, expired e-way bill, document mismatch, LC discrepancy, late payment), with stakes, options and a plan. Breakdowns and missed sailings run as a recovery plan through the same gates.
+- **Deeper reading of a brief:** the Incoterm decides who books which leg; inland origins get their usual export port; container counts, Incoterms and ready dates answer their own follow-ups. 17 more places and 14 more ports, 14 more fictional partners (58), and 3 more rules (27): cold chain, temperature insurance and the EU written confirmation for APIs. EU import rules now apply only when import clearance is ours.
+- **Fixed:** a run started from a partner's seat stalled on the exporter's pages; it now takes the exporter's seat. The approval gate now waits for your decision before its line is spoken, and holds a decision made early.
+- 14 new tests (194 total).
+
 ### Glossary and production gaps
 - **Glossary:** 119 terms in ten categories (`src/data/glossary.ts`), each in plain words with where it appears in the prototype. Opened from a book icon in every page header, the outside view's bar, the landing nav and sign-in, the `?` key, or the command palette, where every term is searchable. Tested in `glossary.test.ts`.
 - **[docs/PRODUCTION-GAPS.md](docs/PRODUCTION-GAPS.md):** what the prototype fakes today, and a plan for compliance, report generation and automated decisions in real use, with a phased order of work.
@@ -29,6 +38,15 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 - 4 new tests (131 total).
 
 ## 2026-12-13
+
+### Autopilot: scenarios, story and expertise
+- **Four prepared scenarios** in the Autopilot panel, each with its own link (`?autopilot=<id>`): controlled cargo to Paris, auto parts to Hamburg (CIF), pharma to Rotterdam (DDP, cold chain) and a truck breakdown before the vessel cut-off. Each has a hand-written story per chapter and puts the connectors to work: Tally, VAHAN, e-way bill, the partner portals, sailings and the booking-email reader.
+- **Story in captions and voice:** one line at a time, the caption lighting each word as the voice reaches it. Speed changes the speaking rate mid-line without losing words; pause, resume, skip and stop keep voice and caption together. Voice is off by default, with a voice picker that prefers Indian English.
+- **Expert read** for any brief: route and days per leg, likely cost from partner price bands, the paperwork checklist, what to watch with what to do, and tips.
+- **Problems in plain words:** eight kinds recognised (breakdown before cut-off, missed sailing, customs hold, demurrage, expired e-way bill, document mismatch, LC discrepancy, late payment), with stakes, options and a plan. Breakdowns and missed sailings run as a recovery plan through the same gates.
+- **Deeper reading of a brief:** the Incoterm decides who books which leg; inland origins get their usual export port; container counts, Incoterms and ready dates answer their own follow-ups. 17 more places and 14 more ports, 14 more fictional partners (58), and 3 more rules (27): cold chain, temperature insurance and the EU written confirmation for APIs. EU import rules now apply only when import clearance is ours.
+- **Fixed:** a run started from a partner's seat stalled on the exporter's pages; it now takes the exporter's seat. The approval gate now waits for your decision before its line is spoken, and holds a decision made early.
+- 14 new tests (194 total).
 
 ### Partner portals and connectors in the Autopilot replay (branch `claude/story-connectors`)
 Ported from the team's reference repo (`shreyascoder2006/atharva_clg`, commits `0634e63`, `9b615b3`, `ce70894`, `8ebac22`).

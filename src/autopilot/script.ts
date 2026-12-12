@@ -10,8 +10,9 @@ import type { ViewId } from '@/lib/routes';
 import { DEMO_EXPORTER } from './compliance/rules';
 import { evaluate, LICENCE_FLAG, type Rag } from './compliance/engine';
 import { HS_HINT } from './localParser';
-import { capacityLine, coverCapacity, match, type MatchQuery } from './matching';
+import { coverCapacity, match, type MatchQuery } from './matching';
 import { describeUnits, plan as makePlan } from './planner';
+import { regionOf } from './gazetteer';
 import { featuredRecipient, PORTAL_GATES, type PortalKind } from './portals';
 import type { ConnectorId } from './store';
 import { T } from './targets';
@@ -83,7 +84,51 @@ function placeLine(p: { name: string; locode: string | null } | null) {
   return p ? `${p.name}${p.locode ? ` (${p.locode})` : ''}` : 'To be confirmed';
 }
 
-export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Script {
+/** A scenario's own telling of each chapter, in place of the generated line. */
+export interface StoryOptions {
+  story?: Partial<Record<StageId, string>>;
+}
+
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The story the autopilot tells at the start of each chapter: what it is about to do and
+ * why, in plain words. Built from the plan, so any brief gets one; a scenario can replace
+ * any chapter's line with its own.
+ */
+export function chapterStory(intent: ShipmentIntent, plan: Plan, answers: Answers, report: ReturnType<typeof evaluate>): Partial<Record<StageId, string>> {
+  const units = plan.units;
+  const trucks = units.kind === 'container20' ? units.count : 0;
+  const pol = intent.exportPort?.name ?? 'the export port';
+  const pod = intent.importPort?.name ?? 'the destination port';
+  const dest = intent.destination?.name ?? pod;
+  const from = intent.origin?.name ?? 'the origin';
+  const cold = intent.cargoCategory === 'pharma' || intent.cargoCategory === 'perishable';
+  const stages = plan.stages.filter((x) => x.id !== 'understand' && x.id !== 'wrap_up');
+  const legs = list(stages.slice(2).map((x) => x.title.toLowerCase()));
+  const tonnes = `${plan.tonnes.toLocaleString('en-IN')} t`;
+  const form = units.kind === 'container20' ? plural(units.count, 'twenty-foot container') : 'out-of-gauge cargo that needs break-bulk or RoRo space';
+  return {
+    understand: `Here is what I understood: ${tonnes} of ${intent.commodity || 'cargo'} from ${from} to ${dest}${intent.importPort && dest !== pod ? `, through ${pod}` : ''}. That works out to ${form}. I will plan ${legs || 'each leg'}. ${
+      plan.controlled ? 'This is controlled cargo, so I can ask for quotes now, but nothing can be booked until the licences are in. ' : ''
+    }I do the clicking; you make every decision.`,
+    consignment: `First, one record for the whole shipment. I create the consignment, so the transporter, the broker and the carrier all work from the same facts instead of their own copies.`,
+    compliance: `Now the paperwork. I fill in the exporter's registrations, pull the invoice straight from Tally instead of retyping it, and draft the packing list. Then I check which rules apply to ${intent.commodity || 'this cargo'}${report.canBook ? '.' : ', and what is still blocking.'}`,
+    first_mile: units.kind === 'container20'
+      ? `Next, the road leg from ${from} to ${pol}. ${plural(trucks, 'container')} means ${plural(trucks, 'truck')}, so I look for transporters with the right trailers${plan.controlled ? ', secure escorts and GPS seals' : ''}, and split the load between the best of them.`
+      : `Next, the road leg from ${from} to ${pol}. Out-of-gauge cargo needs specialised trailers, a route survey and state permits, so I only ask transporters who handle that.`,
+    export_customs: `Export clearance at ${pol}. That needs a licensed customs broker${plan.controlled ? ' who files SCOMET cases' : ''}. I shortlist the two strongest and share only what they need: the invoice value waits until one is appointed.`,
+    ocean: `Now the sea leg, ${pol} to ${pod}. I check the carrier's published sailings first, then ask the best forwarders and a shipping line directly, so you can compare price, transit time and reliability side by side${answers.incoterm ? ` on ${answers.incoterm} terms` : ''}.`,
+    destination: `At ${pod}, the cargo has to clear import customs${intent.services.includes('on_carriage') && plan.onCarriage ? `, then move on to ${dest} by ${plan.onCarriage === 'inland_waterway_seine' ? 'barge on the Seine, the lowest-carbon option' : plan.onCarriage}` : ''}. I find a local broker${intent.services.includes('on_carriage') ? ' and the onward carrier' : ''} on the network.`,
+    warehousing: `Last, storage near ${intent.warehousing?.nearFactory ? 'the consignee’s factory' : dest}: ${cold ? 'temperature-controlled, ' : ''}${plan.controlled ? 'secure and ' : ''}bonded space for ${tonnes}${intent.warehousing?.durationDays ? ` for ${intent.warehousing.durationDays} days` : ''}.`,
+    wrap_up: report.canBook
+      ? `That is the whole plan. Every request is out to the right partners, and nothing blocks booking, so you can book as soon as the replies you want are in.`
+      : `That is the whole plan. Requests are out, but booking and dispatch stay locked until ${plural(report.blocking.length, 'blocking item')} clear${report.blocking.length === 1 ? 's' : ''}. The summary shows who owes what.`,
+  };
+}
+
+export function buildScript(intent: ShipmentIntent, answers: Answers = {}, opts: StoryOptions = {}): Script {
   const plan = makePlan(intent, answers);
   const report = evaluate(intent, answers, { profile: DEMO_EXPORTER, drafted: new Set(['invoice', 'packing']) });
   const steps: Step[] = [];
@@ -100,13 +145,22 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
   const hs = answers.equipmentType ? `${HS_HINT[answers.equipmentType]} (suggested, confirm with your CHA)` : 'To be confirmed with the CHA';
   const flag = (r: GateRequest['shared']) => (report.licenceFlag ? [...r, { label: 'Status', value: LICENCE_FLAG }] : r);
 
+  const story = { ...chapterStory(intent, plan, answers, report), ...opts.story };
   const go = (view: ViewId) => steps.push({ kind: 'navigate', view, target: T.nav(view) });
   const chapter = (stage: StageId) => {
     const s = plan.stages.find((x) => x.id === stage);
-    if (s) steps.push({ kind: 'chapter', stage, title: s.title });
+    if (s) {
+      steps.push({ kind: 'chapter', stage, title: s.title });
+      if (story[stage] && stage !== 'wrap_up') steps.push({ kind: 'narrate', text: story[stage] });
+    }
     return !!s;
   };
   const gate = (request: GateRequest) => {
+    // No partner on the network covers it: say so rather than show an empty request.
+    if (!request.recipients.length) {
+      steps.push({ kind: 'narrate', text: `No partner on the demo network covers this yet: ${request.title}. In a live deployment I would ask your forwarder's agent there, or invite a partner you already use.` });
+      return;
+    }
     requests[request.gate] = request;
     steps.push({ kind: 'click', target: T.partners.review, label: 'Review request' });
     steps.push({ kind: 'approve', gate: request.gate, request });
@@ -126,7 +180,6 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
 
   /* 0 · Understand ------------------------------------------------------------------- */
   chapter('understand');
-  steps.push({ kind: 'narrate', text: `Plan: ${plan.stages.length - 2} stages for ${plan.tonnes.toLocaleString('en-IN')} t of ${intent.commodity}, ${unitLine}. Anything that leaves the platform waits for your approval.` });
 
   /* 1 · Consignment ------------------------------------------------------------------ */
   chapter('consignment');
@@ -139,7 +192,7 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
   steps.push({ kind: 'type', target: T.consignment.origin, text: `${intent.origin?.name ?? ''} ${intent.origin?.kind ?? ''}`.trim(), label: 'Origin' });
   steps.push({ kind: 'type', target: T.consignment.destination, text: `${intent.destination?.name ?? ''}${intent.importPort ? ` via ${intent.importPort.name}` : ''}`, label: 'Destination' });
   steps.push({ kind: 'click', target: T.consignment.create, label: 'Create consignment' });
-  steps.push({ kind: 'narrate', text: 'Consignment created. It is in Fleet Command and on the globe.' });
+  steps.push({ kind: 'narrate', text: 'Consignment created. It is on the shipments board and on the globe, and every step from here updates it.' });
 
   /* 2 · Compliance ------------------------------------------------------------------- */
   chapter('compliance');
@@ -150,14 +203,14 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
   steps.push({ kind: 'type', target: T.compliance.adCode, text: DEMO_EXPORTER.adCode, label: 'AD code' });
   steps.push({ kind: 'type', target: T.compliance.lut, text: DEMO_EXPORTER.lut, label: 'LUT' });
   steps.push({ kind: 'click', target: T.compliance.tally, label: 'Import invoice from Tally' });
-  steps.push({ kind: 'narrate', text: 'Invoice imported from Tally: items, quantities and value are entered once, not typed again. The value goes only to the partners who need it.' });
+  steps.push({ kind: 'narrate', text: 'The invoice came in from Tally: items, quantities and value, entered once and never retyped. The value only goes to partners who need it.' });
   steps.push({ kind: 'click', target: T.compliance.drafts, label: 'Generate invoice & packing list drafts' });
   steps.push({ kind: 'scroll', target: T.compliance.summary });
   steps.push({
     kind: 'narrate',
     text: report.canBook
-      ? 'Compliance: nothing blocking. Guidance only, confirm with your licensed customs broker.'
-      : `Compliance is ${report.rag}: ${report.blocking.length} item${report.blocking.length === 1 ? '' : 's'} block dispatch (${report.blocking.map((b) => b.rule.title).join('; ')}). Requests for quotes can still go out, flagged "${LICENCE_FLAG}".`,
+      ? `Compliance is clear: ${plural(report.items.length, 'rule')} apply and nothing blocks dispatch. This is guidance, so your licensed customs broker confirms it.`
+      : `Compliance is ${report.rag}: ${plural(report.blocking.length, 'item')} block dispatch, ${list(report.blocking.map((b) => b.rule.title))}. Quote requests can still go out, marked "${LICENCE_FLAG}".`,
   });
 
   /* 3 · First mile ------------------------------------------------------------------- */
@@ -172,10 +225,15 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
     const caps: Capability[] = [oog ? 'odc_trailer' : 'container_20ft', ...(explosives ? (['imdg_class1'] as Capability[]) : [])];
     need(caps);
     steps.push({ kind: 'type', target: T.partners.quantity, text: oog ? '1' : String(trucks), label: oog ? 'Consignment' : 'Trucks' });
-    const q: MatchQuery = { categories: ['transporter'], covers: ['IN-GJ', 'IN-MH'], needs: caps, prefers: controlled ? ['secure_escort', 'gps_sealed'] : [] };
+    const q: MatchQuery = { categories: ['transporter'], covers: [regionOf(intent.origin) ?? 'IN-GJ', regionOf(pol) ?? 'IN-MH'], needs: caps, prefers: controlled ? ['secure_escort', 'gps_sealed'] : [] };
     const cover = coverCapacity(match(q), oog ? 8 : trucks);
     pick(cover.allocations.map((a) => a.provider.id));
-    steps.push({ kind: 'narrate', text: `${capacityLine(cover)} (${cover.allocations.map((a) => a.units).join(' + ')}).` });
+    if (cover.allocations.length) {
+      // Spoken, so in words: who carries how many, and whether that covers the load.
+      const who = cover.allocations.map((a) => `${a.provider.name} with ${a.units}`);
+      const covered = cover.covered >= cover.needed ? `All ${cover.needed} truck${cover.needed === 1 ? '' : 's'} covered` : `${cover.covered} of ${cover.needed} trucks covered so far`;
+      steps.push({ kind: 'narrate', text: `${covered}: ${who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who.at(-1)}` : who[0]}.` });
+    }
     gate({
       gate: 'first_mile',
       stage: 'first_mile',
@@ -287,7 +345,7 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
           { label: 'HS code', value: hs },
           { label: 'Quantity', value: `${weightLine} · ${unitLine}` },
           { label: 'Port of discharge', value: placeLine(pod) },
-          { label: 'Import authorisation', value: controlled ? 'Upload pending (held by the French importer)' : 'Not required' },
+          { label: 'Import authorisation', value: controlled ? 'Upload pending (held by the importer)' : 'Not required' },
         ]),
         withheld: ['Invoice value (shared once appointed)'],
         rag: report.rag,
@@ -304,7 +362,7 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
       steps.push({ kind: 'type', target: T.partners.to, text: `${intent.destination?.name}, ${intent.destination?.region ?? ''}`, label: 'To' });
       const caps: Capability[] = barge ? ['barge'] : [oog ? 'odc_trailer' : 'container_20ft'];
       need(caps);
-      const found = match({ categories: [barge ? 'barge' : 'transporter'], covers: ['FR-NOR', 'FR-IDF'], needs: caps, prefers: controlled ? ['secure', 'secure_escort'] : [] });
+      const found = match({ categories: [barge ? 'barge' : 'transporter'], covers: [regionOf(pod) ?? 'FR-NOR', regionOf(intent.destination) ?? 'FR-IDF'], needs: caps, prefers: controlled ? ['secure', 'secure_escort'] : [] });
       const chosen = barge ? found.slice(0, 1).map((m) => ({ id: m.provider.id, n: 1 })) : coverCapacity(found, trucks || 8).allocations.map((a) => ({ id: a.provider.id, n: a.units }));
       pick(chosen.map((c) => c.id));
       gate({
@@ -331,10 +389,11 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
   if (chapter('warehousing')) {
     tab('warehouse', 'Warehouses');
     steps.push({ kind: 'type', target: T.partners.to, text: intent.warehousing?.region ?? 'Destination region', label: 'Region' });
-    const caps: Capability[] = controlled ? ['secure', 'bonded'] : ['bonded'];
+    const cold = intent.cargoCategory === 'pharma' || intent.cargoCategory === 'perishable';
+    const caps: Capability[] = [...(controlled ? (['secure'] as Capability[]) : []), 'bonded', ...(cold ? (['climate'] as Capability[]) : [])];
     need(caps);
     steps.push({ kind: 'type', target: T.partners.quantity, text: String(plan.tonnes), label: 'Tonnes' });
-    const top = match({ categories: ['warehouse'], covers: ['FR-IDF'], needs: caps, minCapacity: plan.tonnes }).slice(0, 2);
+    const top = match({ categories: ['warehouse'], covers: [regionOf(intent.destination) ?? regionOf(pod) ?? 'FR-IDF'], needs: caps, minCapacity: plan.tonnes }).slice(0, 2);
     pick(top.map((m) => m.provider.id));
     const months = Math.max(1, Math.ceil((intent.warehousing?.durationDays ?? answers.warehouseDays ?? 30) / 30));
     gate({
@@ -344,7 +403,7 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
       recipients: top.map((m) => ({ id: m.provider.id, name: m.provider.name, category: 'warehouse' })),
       shared: flag([
         { label: 'Space', value: `${weightLine} · ${unitLine}` },
-        { label: 'Requirements', value: caps.map((c) => (c === 'secure' ? 'Secure' : 'Bonded')).join(' + ') },
+        { label: 'Requirements', value: caps.map((c) => (c === 'secure' ? 'Secure' : c === 'climate' ? 'Temperature-controlled' : 'Bonded')).join(' + ') },
         { label: 'Duration', value: intent.warehousing?.durationDays ? `${intent.warehousing.durationDays} days` : 'To be confirmed (priced per month)' },
         { label: 'Near', value: intent.warehousing?.nearFactory ? 'The consignee’s factory' : intent.warehousing?.region ?? '' },
       ]),
@@ -359,10 +418,7 @@ export function buildScript(intent: ShipmentIntent, answers: Answers = {}): Scri
   chapter('wrap_up');
   go('tower');
   steps.push({ kind: 'internal', target: T.tower.track, label: 'Fly the route' });
-  steps.push({
-    kind: 'narrate',
-    text: report.canBook ? 'All requests are out. Book once you have the replies you want.' : `Requests are out. Booking and dispatch stay disabled until ${report.blocking.length} blocking item${report.blocking.length === 1 ? '' : 's'} clear.`,
-  });
+  steps.push({ kind: 'narrate', text: story.wrap_up ?? '' });
   steps.push({ kind: 'internal', target: T.summary.open, label: 'Mission summary' });
 
   return { intent, plan, steps, requests };

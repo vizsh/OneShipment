@@ -13,6 +13,7 @@
  * Pure: everything comes from the request record, the brief and the invoice.
  */
 import { PROVIDER_BY_ID } from '@/data/providers';
+import { roadKm, roadKmBetween } from '../distance';
 import { DEMO_EXPORTER } from '../compliance/rules';
 import type { OutboundRequest } from '../store';
 import { hashSeed, rng } from '../transport';
@@ -62,12 +63,7 @@ export function vehicleChecks(record: OutboundRequest, now: number, count = 3): 
 }
 
 /** Approximate road distances between the demo's origins and ports, in km. */
-const ROAD_KM: Record<string, number> = { 'INRAJ-INNSA': 850, 'INAMD-INNSA': 540, 'INPNQ-INNSA': 130, 'INDEL-INNSA': 1420, 'INRAJ-INMUN': 290, 'INRAJ-INPAV': 230, 'INAMD-INMUN': 330 };
-
-export function roadKm(from: string | null | undefined, to: string | null | undefined): number | null {
-  if (!from || !to) return null;
-  return ROAD_KM[`${from}-${to}`] ?? ROAD_KM[`${to}-${from}`] ?? null;
-}
+export { roadKm };
 
 /** E-way bill validity for an ordinary vehicle: one day per 200 km or part of it. */
 export const ewayValidityDays = (km: number) => Math.max(1, Math.ceil(km / 200));
@@ -94,7 +90,7 @@ const STATE_CODE: Record<string, string> = { Maharashtra: '27 · Maharashtra', G
 
 export function ewayBill(opts: { intent: ShipmentIntent; invoice: ImportedInvoice | null; record: OutboundRequest; vehicles: VehicleCheck[]; licenceHeld: boolean }): EwayBill {
   const { intent, invoice, record, vehicles, licenceHeld } = opts;
-  const km = roadKm(intent.origin?.locode, intent.exportPort?.locode);
+  const km = roadKm(intent.origin?.locode, intent.exportPort?.locode) ?? roadKmBetween(intent.origin, intent.exportPort);
   const hsn = invoice?.lines.map((l) => l.hsn).filter(Boolean)[0];
   const partA: EwayField[] = [
     { label: 'Supply type', value: 'Outward · Export', from: 'rule' },

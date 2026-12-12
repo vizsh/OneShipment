@@ -26,7 +26,8 @@ import { GhostCursor } from './GhostCursor';
 import { MissionLog } from './MissionLog';
 import { MissionSummary } from './MissionSummary';
 import { Spotlight } from './Spotlight';
-import { bootDemo, PANEL_W } from './boot';
+import { StoryBar } from './StoryBar';
+import { bootDemo, bootScenario, PANEL_W } from './boot';
 import { confirmStop } from './ui';
 
 export function AutopilotLayer() {
@@ -45,6 +46,7 @@ export function AutopilotLayer() {
       <PartnerPortal />
       <ConnectorWindow />
       <MissionSummary />
+      <StoryBar />
     </>
   );
 }
@@ -102,7 +104,7 @@ function AfterRun() {
     disposeRun();
     const s = useAutopilot.getState();
     s.resetRun();
-    s.setBrief({ text: '', base: null, intent: null, answers: {}, source: null, reason: null, parsing: false, error: null });
+    s.setBrief({ text: '', base: null, intent: null, answers: {}, source: null, reason: null, parsing: false, error: null, scenario: null, diagnosis: null });
   };
   return (
     <div className="flex items-center gap-2 border-t border-hairline px-4 py-2.5 text-[12px]" data-autopilot-ui>
@@ -240,7 +242,9 @@ function useOutsidePause() {
 function useDemoLink() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get('autopilot') === 'demo') bootDemo(Number(q.get('speed')));
+    const which = q.get('autopilot');
+    if (which === 'demo') bootDemo(Number(q.get('speed')));
+    else if (which) bootScenario(which, { speed: Number(q.get('speed')) });
   }, []);
 }
 
