@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { ReadinessDesk } from '@/components/desk/FirstExport';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Fuel, Landmark, MessageSquareReply, ShieldAlert, Ship, Truck as TruckIcon, Upload } from 'lucide-react';
@@ -582,6 +583,9 @@ function ExporterWork() {
           { label: 'Partners at work', value: 3, note: 'forwarder, broker, transporter' },
         ]}
       />
+      <div className="mt-8">
+        <ReadinessDesk />
+      </div>
       <h2 className="plate-title mt-8 text-[22px] text-ink">Letters of credit</h2>
       <div className="mt-3 grid grid-cols-3 gap-4 max-xl:grid-cols-1">
         {lcs.map((l) => (

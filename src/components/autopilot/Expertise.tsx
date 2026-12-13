@@ -13,7 +13,10 @@ import { unlock, useNarration } from '@/autopilot/narrator';
 import { SCENARIOS } from '@/autopilot/scenarios';
 import { useAutopilot } from '@/autopilot/store';
 import { formatMoney, showUsdCompact } from '@/lib/money';
-import { useShipment } from '@/store/shipment';
+import { answerStatus } from '@/autopilot/status';
+import { formatStamp } from '@/lib/format';
+import { useRecord } from '@/store/record';
+import { useSchedule, useShipment } from '@/store/shipment';
 import { bootScenario } from './boot';
 import { primaryBtn } from './fields';
 
@@ -210,7 +213,22 @@ export function DiagnosisCard({ dx }: { dx: Diagnosis }) {
       </div>
 
       <div className="mt-3 border-t border-hairline pt-3">
-        {dx.runnable ? (
+        {dx.copilot ? (
+          <>
+            <button
+              className={clsx(primaryBtn, 'w-full')}
+              data-action="copilot"
+              onClick={() => {
+                const s = useShipment.getState();
+                s.triggerDisruption(dx.copilot!);
+                s.setView('tower');
+              }}
+            >
+              Open the Co-Pilot on SHP-2611-0482 <ArrowRight size={14} />
+            </button>
+            <p className="mt-1.5 text-[10.5px] text-subtle">Raises the advisory on the tracked shipment; the Co-Pilot re-prices each option against its live schedule. You choose.</p>
+          </>
+        ) : dx.runnable ? (
           <>
             <button
               className={clsx(primaryBtn, 'w-full')}
@@ -232,6 +250,75 @@ export function DiagnosisCard({ dx }: { dx: Diagnosis }) {
           )
         )}
       </div>
+    </div>
+  );
+}
+
+/** "Where is my container?": the lamp, the baton, the ETA and the last proof, live from the record. */
+export function StatusCard() {
+  const schedule = useSchedule();
+  const nowH = useShipment((s) => s.nowH);
+  const redSea = useShipment((s) => s.redSea);
+  const customs = useShipment((s) => s.customs);
+  const highway = useShipment((s) => s.highway);
+  const events = useRecord((s) => s.events);
+  const setView = useShipment((s) => s.setView);
+  const a = useMemo(() => answerStatus(schedule, nowH, events, { redSea, customs, highway }), [schedule, nowH, events, redSea, customs, highway]);
+  return (
+    <div className="rounded-2xl bg-paper/80 p-3.5 shadow-[inset_0_0_0_1px_var(--hud-ring)]" data-testid="status-card">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="eyebrow text-[10px] text-subtle">From the shared record · {a.shipmentId}</span>
+        <span className="num rounded-full bg-cobalt-soft px-2 py-0.5 text-[10.5px] font-semibold text-cobalt">
+          {a.lamp.done}/{a.lamp.total} lamps
+        </span>
+      </div>
+      <p className="text-[13px] leading-snug font-semibold text-ink">{a.headline}</p>
+      <dl className="mt-2.5 space-y-1.5 text-[11.5px] leading-snug">
+        <div>
+          <dt className="text-subtle">Last lamp lit</dt>
+          <dd className="text-ink">{a.lamp.current}{a.lamp.next ? <span className="text-muted"> · next: {a.lamp.next}</span> : null}</dd>
+        </div>
+        <div>
+          <dt className="text-subtle">Whose move</dt>
+          <dd className="text-ink">{a.baton.party}: {a.baton.task}</dd>
+        </div>
+        <div>
+          <dt className="text-subtle">ETA at the consignee</dt>
+          <dd className="num text-ink">{formatStamp(a.etaH, 'Europe/Berlin')} CET</dd>
+        </div>
+        {a.lastProof && (
+          <div>
+            <dt className="text-subtle">Last proof</dt>
+            <dd className="text-ink">
+              {a.lastProof.summary}{' '}
+              <span className="num text-muted">
+                {new Date(a.lastProof.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })} IST
+                {a.lastProof.hash ? ` · sha256 ${a.lastProof.hash.slice(0, 8)}` : ''}
+              </span>
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-subtle">Payouts</dt>
+          <dd className="text-ink">
+            {a.payouts.map((p) => (
+              <span key={p.party} className={clsx('mr-2 inline-block', p.released ? 'text-[var(--color-emerald)]' : 'text-muted')}>
+                {p.released ? '✓' : '○'} {p.amount} {p.party} ({p.released ? 'released' : p.on})
+              </span>
+            ))}
+          </dd>
+        </div>
+      </dl>
+      {a.watch.length > 0 && (
+        <ul className="mt-2.5 space-y-1 rounded-lg bg-amber-50 px-2.5 py-2 text-[11.5px] text-amber-900">
+          {a.watch.map((w) => (
+            <li key={w}>⚠ {w}</li>
+          ))}
+        </ul>
+      )}
+      <button className={clsx(primaryBtn, 'mt-3 w-full')} onClick={() => setView('desk')}>
+        Open the route panel <ArrowRight size={14} />
+      </button>
     </div>
   );
 }

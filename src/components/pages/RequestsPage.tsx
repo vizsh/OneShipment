@@ -13,6 +13,7 @@ import { ROLES, type Role } from '@/data/shipment';
 import { formatAgo } from '@/lib/format';
 import { CURRENCY_SYMBOL, formatMoney } from '@/lib/money';
 import { scoreProvider } from '@/autopilot/matching';
+import { requestStage, STAGE_LABEL } from '@/lib/requests';
 import { PERSONA_BY_ID, SERVICE_CURRENCY, SERVICE_META, useCollab, usePersona, type ServiceKind, type ServiceRequest } from '@/store/collab';
 
 type Tab = 'requests' | 'tasks';
@@ -77,6 +78,7 @@ const DEFAULTS: Record<ServiceKind, { from: string; to: string; cargo: string }>
 
 function ExporterRequests() {
   const requests = useCollab((s) => s.requests);
+  const tasks = useCollab((s) => s.tasks);
   const visible = requests.filter((r) => r.status !== 'cancelled');
   const [picked, setPicked] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
@@ -108,7 +110,10 @@ function ExporterRequests() {
                     <span className="num text-[11.5px] font-normal text-subtle">{formatAgo((now - x.createdAt) / 3_600_000)}</span>
                   </span>
                   <span className="mt-1 block truncate text-[12.5px] text-muted">{laneOf(x)}</span>
-                  <span className="mt-0.5 block text-[12px] text-subtle">{x.status === 'awarded' ? `Awarded to ${x.awardedTo}` : quotes ? `${quotes} quote${quotes === 1 ? '' : 's'} to compare` : 'Waiting for answers'}</span>
+                  <span className="mt-0.5 block text-[12px] text-subtle">
+                    <span className="font-semibold text-[var(--color-ink-2)]">{STAGE_LABEL[requestStage(x, tasks, now)]}</span> ·{' '}
+                    {x.status === 'awarded' ? `${x.awardedTo}` : quotes ? `${quotes} quote${quotes === 1 ? '' : 's'} to compare` : 'Waiting for answers'}
+                  </span>
                 </button>
               </li>
             );

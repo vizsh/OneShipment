@@ -20,7 +20,13 @@ What is built, what comes next, and why. The partner context behind "Next" is in
 | Command center, outside view, live views, WebGL landing | Built |
 | Autopilot with server-side Claude parsing and offline fallback | Built |
 | Autopilot scenarios told in captions and voice (browser speech) | Built; four prepared scenarios |
-| Autopilot expert read and problem diagnosis (eight problem kinds, two runnable) | Built; rules and tables, indicative figures |
+| Autopilot expert read and problem diagnosis (nine problem kinds, two runnable; Red Sea opens the Co-Pilot) | Built; rules and tables, indicative figures |
+| Append-only, hash-chained event record with idempotent ingestion, verify and export | Built, tested; lives in the tab until the backend |
+| Request lifecycle, quote validity, normalised quotes, award fan-out | Built, tested |
+| Reminders, escalations and baton alerts; eight agents with autonomy levels | Built, tested; Tracking and Finance simulated |
+| Driver link: geofence, "I'm stuck", 72 h expiry, Hindi and Marathi | Built, tested |
+| Order import in five steps with GSTIN, HS, UN/LOCODE and ISO 6346 checks | Built, tested |
+| First-export readiness desk; programme outcomes with small-cell suppression | Built, tested; synthetic cohort |
 | Partner portals in the replay (road, customs, ocean) | Built, fictional and labelled |
 | Connectors: Tally XML import | Built, real file import |
 | Connectors: VAHAN checks, e-way bill, shipping bill draft | Built, simulated or draft, labelled |

@@ -9,14 +9,21 @@ import {
   Lock,
   MapPin,
   ShieldCheck,
+  Siren,
   Signal,
+  Truck,
   Smartphone,
   Wifi,
   X,
 } from 'lucide-react';
 
-import { ESCROW, ROLES, SHIPMENT } from '@/data/shipment';
-import { formatDuration, formatTime } from '@/lib/format';
+import { ESCROW, FLAGSHIP, ROLES, SHIPMENT } from '@/data/shipment';
+import { geofence, LANGS, linkLeft, reasonText, say, STUCK_REASONS, type Lang, type StuckReason } from '@/lib/driver';
+import { ANCHOR_MS, formatDuration, formatTime } from '@/lib/format';
+import { digest } from '@/lib/record';
+import { cargoAt, isDoneAt, type Schedule } from '@/lib/schedule';
+import { useCollab } from '@/store/collab';
+import { emit } from '@/store/record';
 import { PALETTE } from '@/lib/palette';
 import { useSchedule, useShipment } from '@/store/shipment';
 import { GAP, useHudLayout } from '@/components/shell/hudLayout';
@@ -125,6 +132,30 @@ function DriverChat() {
   const confirm = useShipment((s) => s.confirmGateIn);
   const [localStage, setStage] = useState<Stage>('idle');
   const [progress, setProgress] = useState(0);
+  const [lang, setLang] = useState<Lang>('en');
+  const [fence, setFence] = useState<{ km: number } | null>(null);
+  const [stuckOpen, setStuckOpen] = useState(false);
+  const [stuck, setStuck] = useState<StuckReason | null>(null);
+  const departed = isDoneAt(schedule.byId.departFactory, nowH, nowH);
+  const departH = schedule.byId.departFactory.actualH ?? schedule.byId.departFactory.plannedH;
+  // The link was sent two hours before departure; time is the simulation clock.
+  const link = linkLeft(ANCHOR_MS + (departH - 2) * 3_600_000, ANCHOR_MS + nowH * 3_600_000);
+
+  // "I'm at Gate 4": the phone's GPS must be inside the gate geofence for the photo to count.
+  const atGate = () => {
+    const c = cargoAt(schedule, nowH);
+    const g = geofence([c.lat, c.lon]);
+    if (g.inside || driving) {
+      setFence(null);
+      shoot();
+    } else setFence({ km: g.km });
+  };
+
+  const reportStuck = (r: StuckReason) => {
+    setStuck(r);
+    setStuckOpen(false);
+    sendStuck(r, schedule, nowH);
+  };
 
   // The store is the source of truth: gate-in can also complete or be reset from the
   // command centre, so the phone's own stage only covers the capture animation.
@@ -164,6 +195,13 @@ function DriverChat() {
             <Lock size={8} /> verified business · magic link
           </div>
         </div>
+        <div className="flex rounded-full bg-slate-900/[0.06] p-0.5" role="radiogroup" aria-label="Language">
+          {LANGS.map((l) => (
+            <button key={l.id} role="radio" aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`h-5 rounded-full px-1.5 text-[9.5px] font-semibold ${lang === l.id ? 'bg-white text-ink shadow-sm' : 'text-muted'}`}>
+              {l.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 py-3">
@@ -174,7 +212,7 @@ function DriverChat() {
             {SHIPMENT.container} · seal {SHIPMENT.seal}
           </div>
         </Bubble>
-        <LinkCard />
+        <LinkCard hoursLeft={link.hours} />
         {highway === 'active' && (
           <Bubble tone="alert">⚠ Standstill reported at Khandala Ghat. Hold position; the control tower is re-planning your route.</Bubble>
         )}
@@ -192,6 +230,28 @@ function DriverChat() {
             {viaRail ? '. Confirm the hand-over below.' : ' from Gate 4. On arrival, upload the gate-in photo below.'}
           </Bubble>
         )}
+
+        {fence && gateIn === undefined && !driving && (
+          <Bubble tone="alert">
+            📍 {say('outside', lang)} <b className="num">{fence.km < 10 ? fence.km.toFixed(1) : Math.round(fence.km)} km</b> {say('away', lang)}.
+            <button onClick={() => (setFence(null), shoot())} className="mt-1.5 block w-full rounded-xl bg-white px-2 py-1 text-[10.5px] font-semibold text-cobalt shadow-sm">
+              Demo: fast-forward the drive to the gate
+            </button>
+          </Bubble>
+        )}
+        {stuckOpen && (
+          <div className="ml-auto w-[88%] rounded-2xl rounded-tr-md bg-white p-2 shadow-sm">
+            <div className="mb-1.5 text-[11px] font-semibold text-ink">{say('why', lang)}</div>
+            <div className="flex flex-wrap gap-1">
+              {STUCK_REASONS.map((r) => (
+                <button key={r} onClick={() => reportStuck(r)} className="rounded-full bg-amber-50 px-2 py-1 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                  {say(r, lang)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {stuck && <Bubble tone="alert">🆘 {say(stuck, lang)}. {say('told', lang)}</Bubble>}
 
         <AnimatePresence>
           {stage === 'camera' && <CameraFrame key="cam" />}
@@ -231,18 +291,39 @@ function DriverChat() {
             <ShieldCheck size={15} /> Trip closed · payment released
           </div>
         ) : (
-          <button
-            onClick={shoot}
-            disabled={stage !== 'idle' || driving}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#22c55e] to-emerald px-3 py-2 text-[12px] leading-tight font-semibold text-white shadow-[0_8px_20px_-8px_rgb(5_150_105/0.9),inset_0_1px_0_rgb(255_255_255/0.3)] transition-all active:scale-[0.98] disabled:opacity-70"
-          >
-            <Camera size={16} className="shrink-0" />
-            {stage === 'idle' ? 'Upload Gate-In Photo & Confirm Arrival' : 'Capturing…'}
-          </button>
+          <div className="flex flex-col gap-1.5">
+            <button
+              onClick={atGate}
+              disabled={stage !== 'idle' || driving}
+              data-testid="driver-at-gate"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#22c55e] to-emerald px-3 py-2 text-[12.5px] leading-tight font-semibold text-white shadow-[0_8px_20px_-8px_rgb(5_150_105/0.9),inset_0_1px_0_rgb(255_255_255/0.3)] transition-all active:scale-[0.98] disabled:opacity-70"
+            >
+              <Camera size={16} className="shrink-0" />
+              {stage === 'idle' ? `${say('atGate', lang)} · ${say('photo', lang)}` : 'Capturing…'}
+            </button>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button disabled className="flex h-10 items-center justify-center gap-1 rounded-2xl bg-white text-[11.5px] font-semibold text-ink shadow-sm disabled:opacity-80">
+                <Truck size={13} /> {say('departed', lang)} {departed ? `✓ ${formatTime(departH)}` : ''}
+              </button>
+              <button onClick={() => setStuckOpen((v) => !v)} aria-expanded={stuckOpen} data-testid="driver-stuck" className="flex h-10 items-center justify-center gap-1 rounded-2xl bg-amber-500 text-[11.5px] font-semibold text-white shadow-sm active:scale-[0.98]">
+                <Siren size={13} /> {say('stuck', lang)}
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>
   );
+}
+
+
+/** "I'm stuck": location and reason to every moving party at once, and a line on the record. */
+function sendStuck(r: StuckReason, schedule: Schedule, nowH: number) {
+  const c = cargoAt(schedule, nowH);
+  const at = Date.now();
+  const where = `${c.lat.toFixed(4)}°N ${c.lon.toFixed(4)}°E`;
+  useCollab.getState().notify({ kind: 'exception', title: `Driver stuck: ${reasonText(r)} · ${SHIPMENT.truck}`, body: `The driver reported "${reasonText(r)}" at ${where}, ${formatDuration(Math.max(0, schedule.gateInH - nowH))} from Gate 4. Sent from the trip link.`, to: ['exporter', 'forwarder', 'broker', 'transporter'], link: '/' });
+  emit({ shipmentId: FLAGSHIP, type: 'trip.stuck', occurredAt: at, actor: { org: ROLES.transporter.org, seat: 'driver' }, source: { system: 'driver-link', ref: `TRP-4471:stuck:${Math.round(at / 60_000)}` }, payload: { reason: reasonText(r), lat: Number(c.lat.toFixed(4)), lon: Number(c.lon.toFixed(4)) }, evidence: [{ kind: 'GPS fix', sha256: digest(`gps|${where}|${at}`), label: 'phone GPS' }], summary: `Driver of ${SHIPMENT.truck} is stuck: ${reasonText(r)}, at ${where}. Every moving party was told at once.` });
 }
 
 function DayChip({ children }: { children: ReactNode }) {
@@ -262,7 +343,7 @@ function Bubble({ children, tone }: { children: ReactNode; tone?: 'alert' | 'suc
   );
 }
 
-function LinkCard() {
+function LinkCard({ hoursLeft }: { hoursLeft: number }) {
   return (
     <div className="max-w-[88%] overflow-hidden rounded-2xl rounded-tl-md bg-white shadow-[0_1px_1px_rgb(15_23_42/0.06)]">
       <div className="flex items-center gap-2 bg-gradient-to-r from-cobalt/10 to-violet/10 px-2.5 py-2">
@@ -278,6 +359,9 @@ function LinkCard() {
         </div>
         <div className="flex items-center gap-1">
           <MapPin size={10} className="text-violet" /> Pre-gate token PG-0482 · Gate 4
+        </div>
+        <div className="flex items-center gap-1">
+          <Lock size={10} className="text-muted" /> Signed link · expires in {Math.floor(hoursLeft)} h · no app
         </div>
       </div>
     </div>

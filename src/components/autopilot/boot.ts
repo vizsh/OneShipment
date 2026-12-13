@@ -19,7 +19,7 @@ export function bootDemo(speed?: number) {
   const s = useAutopilot.getState();
   const answers = DEMO_ANSWERS;
   const base = localParse(GOLDEN_TEXT);
-  s.setBrief({ text: GOLDEN_TEXT, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason: 'Demo mode uses the offline parser, so it always replays the same way', parsing: false, error: null, scenario: null, diagnosis: null });
+  s.setBrief({ text: GOLDEN_TEXT, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason: 'Demo mode uses the offline parser, so it always replays the same way', parsing: false, error: null, scenario: null, diagnosis: null, status: false });
   s.patch({ demo: true, chatOpen: true });
   if (speed && SPEEDS.includes(speed as Speed)) s.setSpeed(speed as Speed);
   // Let the first frame paint before the cursor starts moving.
@@ -43,11 +43,11 @@ export function bootScenario(id: string, opts: { voice?: boolean; speed?: number
   if (sc.kind === 'incident') {
     const dx = diagnose(sc.text);
     if (!dx) return false;
-    s.setBrief({ text: sc.text, base: dx.intent, intent: dx.intent, answers: {}, source: 'offline', reason, parsing: false, error: null, scenario: id, diagnosis: dx });
+    s.setBrief({ text: sc.text, base: dx.intent, intent: dx.intent, answers: {}, source: 'offline', reason, parsing: false, error: null, scenario: id, diagnosis: dx, status: false });
   } else {
     const answers = { ...inferAnswers(sc.text), ...sc.answers };
     const base = localParse(sc.text);
-    s.setBrief({ text: sc.text, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason, parsing: false, error: null, scenario: id, diagnosis: null });
+    s.setBrief({ text: sc.text, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason, parsing: false, error: null, scenario: id, diagnosis: null, status: false });
   }
   s.patch({ demo: true, chatOpen: true });
   if (opts.speed && SPEEDS.includes(opts.speed as Speed)) s.setSpeed(opts.speed as Speed);

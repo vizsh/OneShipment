@@ -16,7 +16,9 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { PROVIDERS, providerCurrency } from '@/data/providers';
 import { ROLES, type Role } from '@/data/shipment';
-import { usdIn, type Currency } from '@/lib/money';
+import { formatMoney, usdIn, type Currency } from '@/lib/money';
+import { emit, useRecord } from '@/store/record';
+import type { EventDraft } from '@/lib/record';
 
 /* --- Personas ------------------------------------------------------------------------ */
 
@@ -122,6 +124,8 @@ export interface RequestResponse {
   note: string;
   at: number;
   simulated: boolean;
+  /** How long the quote holds, in hours (default 48). */
+  validHours?: number;
 }
 
 export interface ServiceRequest {
@@ -143,6 +147,10 @@ export interface ServiceRequest {
   status: 'open' | 'awarded' | 'cancelled';
   awardedTo?: string;
   responses: RequestResponse[];
+  /** Hours the request stays open for answers (default 72). */
+  openHours?: number;
+  /** The exporter's contracted rate on this lane, for the delta column. */
+  contract?: { amount: number; currency: Currency };
 }
 
 /* --- Tasks --------------------------------------------------------------------------- */
@@ -166,6 +174,8 @@ export interface Task {
   dueAt: number;
   status: TaskStatus;
   notes: TaskNote[];
+  /** The request whose award opened this task. */
+  requestId?: string;
 }
 
 /* --- Shared documents ---------------------------------------------------------------- */
@@ -226,6 +236,7 @@ export interface ImportedOrder {
   currency: string;
   destination: string;
   readyDate: string;
+  container?: string;
   source: string;
   at: number;
   requested?: boolean;
@@ -277,9 +288,10 @@ function seedRequests(now: number): ServiceRequest[] {
       seats: ['forwarder'],
       status: 'awarded',
       awardedTo: 'Arabian Gateway Logistics',
+      contract: { amount: 2300, currency: 'USD' },
       responses: [
-        { id: 'rs1', from: 'Arabian Gateway Logistics', fromName: 'Arabian Gateway Logistics', seat: 'forwarder', kind: 'quote', amount: 2140, currency: 'USD', transitDays: 24, note: 'Space confirmed on 047W, free time 7 days at POD.', at: now - 27 * H, simulated: false },
-        { id: 'rs2', from: 'fw-coastline', fromName: 'Coastline Cargo Movers', kind: 'quote', amount: 2390, currency: 'USD', transitDays: 26, note: 'Simulated partner response · via Colombo transhipment.', at: now - 26 * H, simulated: true },
+        { id: 'rs1', from: 'Arabian Gateway Logistics', fromName: 'Arabian Gateway Logistics', seat: 'forwarder', kind: 'quote', amount: 2140, currency: 'USD', transitDays: 24, note: 'Space confirmed on 047W, free time 7 days at POD.', at: now - 27 * H, simulated: false, validHours: 48 },
+        { id: 'rs2', from: 'fw-coastline', fromName: 'Coastline Cargo Movers', kind: 'quote', amount: 2390, currency: 'USD', transitDays: 26, note: 'Simulated partner response · via Colombo transhipment.', at: now - 26 * H, simulated: true, validHours: 36 },
       ],
     },
     {
@@ -304,6 +316,7 @@ function seedRequests(now: number): ServiceRequest[] {
 
 function seedTasks(now: number): Task[] {
   return [
+    { id: 'tsk_book', requestId: 'req_seed_ocean', shipmentRef: 'SHP-2611-0482', title: 'Confirm booking for RFQ-0482-OF', detail: 'Ocean freight, Nhava Sheva (INNSA) → Rotterdam (NLRTM). MV Konkan Meridian 047W.', assignee: 'forwarder', createdBy: 'exporter', createdAt: now - 25 * H, dueAt: now - 1 * H, status: 'done', notes: [{ by: 'forwarder', text: 'Booking 047W confirmed by the line.', at: now - 24 * H }] },
     { id: 'tsk_vgm', shipmentRef: 'SHP-2611-0482', title: 'Submit VGM before the vessel cutoff', detail: 'Weighbridge WB-03 read 12,846 kg. Method 1 certificate attached to the e-BL draft.', assignee: 'forwarder', createdBy: 'exporter', createdAt: now - 20 * H, dueAt: now + 30 * H, status: 'acknowledged', notes: [{ by: 'forwarder', text: 'Acknowledged. Will file once the box gates in.', at: now - 19 * H }] },
     { id: 'tsk_sb', shipmentRef: 'SHP-2611-0482', title: 'File the shipping bill on ICEGATE', detail: 'Use the reconciled invoice (12,850 kg). HS 8708.40, CIF Rotterdam.', assignee: 'broker', createdBy: 'exporter', createdAt: now - 18 * H, dueAt: now + 6 * H, status: 'assigned', notes: [] },
     { id: 'tsk_eway', shipmentRef: 'SHP-2611-0482', title: 'Generate the e-Way bill for MH12 TX 4471', detail: 'Invoice value above ₹50,000. Part B with the vehicle number.', assignee: 'transporter', createdBy: 'exporter', createdAt: now - 26 * H, dueAt: now - 22 * H, status: 'done', notes: [{ by: 'transporter', text: 'EWB generated, valid 3 days.', at: now - 23 * H }] },
@@ -386,7 +399,49 @@ function simulatedQuote(providerId: string, service: ServiceKind): RequestRespon
     note: declined ? 'Simulated partner response · no capacity for this date.' : `Simulated partner response · ${SERVICE_META[service].unit}, indicative.`,
     at: Date.now(),
     simulated: true,
+    validHours: declined ? undefined : 24 + Math.round(roll * 48),
   };
+}
+
+/* --- Record events ------------------------------------------------------------------ */
+
+const orgOf = (p: PersonaId | null | undefined) => (p ? PERSONA_BY_ID[p].org : ROLES.exporter.org);
+
+function reqDraft(shipmentId: string, type: EventDraft['type'], ref: string, summary: string, by: PersonaId | null, payload: EventDraft['payload'] = {}, at = Date.now()): EventDraft {
+  return { shipmentId, type, occurredAt: at, actor: { org: orgOf(by), seat: by ?? 'exporter' }, source: { system: 'requests', ref }, payload, summary };
+}
+
+function answerDraft(shipmentId: string, ref: string, r: RequestResponse): EventDraft {
+  const what = r.kind === 'quote' ? `quoted ${r.amount !== undefined ? formatMoney(r.amount, r.currency ?? 'INR') : ''}${r.transitDays ? `, ${r.transitDays} days` : ''}` : r.kind === 'decline' ? 'declined' : 'asked a question';
+  return {
+    shipmentId,
+    type: r.kind === 'quote' ? 'request.quoted' : r.kind === 'decline' ? 'request.declined' : 'request.queried',
+    occurredAt: r.at,
+    actor: { org: r.fromName, seat: r.seat ?? 'external' },
+    source: { system: r.simulated ? 'simulated-transport' : 'seat', ref: `${ref}:${r.from}:${r.id}` },
+    payload: { kind: r.kind, ...(r.amount !== undefined ? { amount: r.amount, currency: r.currency ?? 'INR' } : {}), ...(r.validHours ? { validHours: r.validHours } : {}) },
+    summary: `${r.fromName} ${what} on ${ref}.${r.simulated ? ' Simulated reply.' : ''}`,
+  };
+}
+
+function taskDraft(shipmentId: string, ref: string, type: EventDraft['type'], summary: string, by: PersonaId, payload: EventDraft['payload'] = {}, at = Date.now()): EventDraft {
+  return { shipmentId, type, occurredAt: at, actor: { org: orgOf(by), seat: by }, source: { system: 'tasks', ref }, payload, summary };
+}
+
+/** History saved before this session (requests, answers, tasks) goes onto the record in time order. */
+function backfillRecord(s: Pick<CollabState, 'requests' | 'tasks'>) {
+  const drafts: EventDraft[] = [];
+  for (const r of s.requests) {
+    drafts.push(reqDraft(r.shipmentRef, 'request.created', r.ref, `${r.ref} raised: ${SERVICE_META[r.service].label}, ${r.from} → ${r.to}.`, 'exporter', { service: r.service }, r.createdAt));
+    for (const x of r.responses) drafts.push(answerDraft(r.shipmentRef, r.ref, x));
+    const win = r.responses.find((x) => x.fromName === r.awardedTo);
+    if (r.status === 'awarded') drafts.push(reqDraft(r.shipmentRef, 'request.awarded', r.ref, `${r.ref} awarded to ${r.awardedTo}.`, 'exporter', { awardedTo: r.awardedTo ?? '' }, (win?.at ?? r.createdAt) + 30 * 60_000));
+  }
+  for (const t of s.tasks) {
+    drafts.push(taskDraft(t.shipmentRef, t.id, 'task.assigned', `Task for ${ROLES[t.assignee].label}: ${t.title}.`, t.createdBy, { assignee: t.assignee }, t.createdAt));
+    t.notes.forEach((n, i) => drafts.push(taskDraft(t.shipmentRef, `${t.id}:note:${i}`, 'task.updated', `${PERSONA_BY_ID[n.by].org}: ${n.text}`, n.by, {}, n.at)));
+  }
+  useRecord.getState().backfill(drafts);
 }
 
 export const useCollab = create<CollabState>()(
@@ -408,6 +463,7 @@ export const useCollab = create<CollabState>()(
           requests: [{ ...r, id, ref, createdAt: Date.now(), status: 'open', responses: [] }, ...s.requests],
         }));
         const role = SERVICE_META[r.service].role;
+        emit(reqDraft(r.shipmentRef, 'request.created', ref, `${ref} raised: ${SERVICE_META[r.service].label}, ${r.from} → ${r.to}, ${r.cargo}. Sent to ${r.invited.length + (role ? 1 : 0)} provider(s).`, get().persona, { service: r.service, invited: r.invited.length }));
         get().notify({ kind: 'request', title: `New request ${ref}: ${SERVICE_META[r.service].label}`, body: `${r.from} → ${r.to} · ${r.cargo}`, to: role ? [role] : [], link: '/requests' });
         // The simulated network answers over the next few seconds, one invitee at a time.
         r.invited.forEach((pid, i) => {
@@ -415,6 +471,7 @@ export const useCollab = create<CollabState>()(
             const q = simulatedQuote(pid, r.service);
             if (q && get().requests.find((x) => x.id === id)?.status === 'open') {
               set((s) => ({ requests: s.requests.map((x) => (x.id === id ? { ...x, responses: [...x.responses, q] } : x)) }));
+              emit(answerDraft(r.shipmentRef, ref, q));
             }
           }, 2200 + i * 1700);
         });
@@ -426,24 +483,37 @@ export const useCollab = create<CollabState>()(
         set((s) => ({
           requests: s.requests.map((x) => (x.id === requestId ? { ...x, responses: [...x.responses.filter((y) => !(r.seat && y.seat === r.seat)), { ...r, id: uid('rs'), at: Date.now() }] } : x)),
         }));
+        if (req) emit(answerDraft(req.shipmentRef, req.ref, { ...r, id: `${r.seat ?? r.from}:${Date.now()}`, at: Date.now() }));
         if (req) get().notify({ kind: 'request', title: `${r.fromName} ${r.kind === 'quote' ? 'quoted' : r.kind === 'decline' ? 'declined' : 'asked a question on'} ${req.ref}`, body: r.kind === 'quote' && r.amount ? `${r.currency} ${r.amount.toLocaleString('en-IN')}${r.transitDays ? ` · ${r.transitDays} days` : ''}. ${r.note}` : r.note, to: ['exporter'], link: '/requests' });
       },
 
       award: (requestId, from) => {
         const req = get().requests.find((x) => x.id === requestId);
+        if (!req || req.status !== 'open') return;
         set((s) => ({ requests: s.requests.map((x) => (x.id === requestId ? { ...x, status: 'awarded', awardedTo: from } : x)) }));
-        if (req) {
-          const role = SERVICE_META[req.service].role;
-          get().notify({ kind: 'update', title: `${req.ref} awarded to ${from}`, body: `${SERVICE_META[req.service].label} for ${req.shipmentRef}. A task was opened for the awarded party.`, to: [], link: '/requests' });
-          if (role)
-            get().createTask({ shipmentRef: req.shipmentRef, title: `Confirm booking for ${req.ref}`, detail: `${SERVICE_META[req.service].label}, ${req.from} → ${req.to}. Ready ${req.readyDate}.`, assignee: role, createdBy: 'exporter', dueAt: Date.now() + 24 * H });
-        }
+        const win = req.responses.find((x) => x.kind === 'quote' && x.fromName === from);
+        const losers = req.responses.filter((x) => x.kind === 'quote' && x.fromName !== from);
+        const fee = win?.amount ? formatMoney(win.amount, win.currency ?? 'INR') : 'the agreed fee';
+        const role = SERVICE_META[req.service].role;
+        // What an award triggers (doc §5.3): the fee held, a task for the winner, the others told.
+        emit(reqDraft(req.shipmentRef, 'request.awarded', req.ref, `${req.ref} awarded to ${from} at ${fee}. ${losers.length} other provider(s) told it closed.`, get().persona, { awardedTo: from, fee, losers: losers.length }));
+        emit({ ...reqDraft(req.shipmentRef, 'escrow.held', req.ref, `${fee} held in escrow for ${from}, released when the work is proven.`, null, { amount: fee, payee: from }), actor: { org: 'One Shipment', seat: 'platform', agent: 'finance' }, source: { system: 'escrow-rule', ref: `${req.ref}:hold` } });
+        get().notify({ kind: 'update', title: `${req.ref} awarded to ${from}`, body: `${SERVICE_META[req.service].label} for ${req.shipmentRef} at ${fee}. The fee is held in escrow and a task was opened for ${from}.`, to: [], link: '/requests' });
+        const lostSeats = losers.filter((x) => x.seat).map((x) => PERSONA_BY_ID[x.seat!].role);
+        if (losers.length) get().notify({ kind: 'update', title: `${req.ref} closed`, body: `Thank you for quoting. The exporter awarded this request to another provider.${losers.some((x) => x.simulated) ? ' Simulated providers were told the same.' : ''}`, to: lostSeats.length ? lostSeats : ['exporter'], link: '/requests' });
+        if (role) get().createTask({ requestId, shipmentRef: req.shipmentRef, title: `Confirm booking for ${req.ref}`, detail: `${SERVICE_META[req.service].label}, ${req.from} → ${req.to}. Ready ${req.readyDate}. Fee ${fee} held in escrow.`, assignee: role, createdBy: 'exporter', dueAt: Date.now() + 24 * H });
       },
 
-      cancelRequest: (requestId) => set((s) => ({ requests: s.requests.map((x) => (x.id === requestId ? { ...x, status: 'cancelled' } : x)) })),
+      cancelRequest: (requestId) => {
+        const req = get().requests.find((x) => x.id === requestId);
+        set((s) => ({ requests: s.requests.map((x) => (x.id === requestId ? { ...x, status: 'cancelled' } : x)) }));
+        if (req) emit(reqDraft(req.shipmentRef, 'request.cancelled', req.ref, `${req.ref} withdrawn by the exporter; invited providers were told.`, get().persona));
+      },
 
       createTask: (t) => {
-        set((s) => ({ tasks: [{ ...t, id: uid('tsk'), createdAt: Date.now(), status: 'assigned', notes: [] }, ...s.tasks] }));
+        const id = uid('tsk');
+        set((s) => ({ tasks: [{ ...t, id, createdAt: Date.now(), status: 'assigned', notes: [] }, ...s.tasks] }));
+        emit(taskDraft(t.shipmentRef, id, 'task.assigned', `Task for ${ROLES[t.assignee].label}: ${t.title}.`, t.createdBy, { assignee: t.assignee, dueAt: new Date(t.dueAt).toISOString() }));
         get().notify({ kind: 'reminder', title: `Task for ${ROLES[t.assignee].label}: ${t.title}`, body: t.detail, to: [t.assignee], link: '/requests' });
       },
       setTaskStatus: (id, status, note) => {
@@ -452,6 +522,7 @@ export const useCollab = create<CollabState>()(
         set((s) => ({
           tasks: s.tasks.map((t) => (t.id === id ? { ...t, status, notes: note ? [...t.notes, { by: persona, text: note, at: Date.now() }] : t.notes } : t)),
         }));
+        if (task) emit(taskDraft(task.shipmentRef, `${id}:${status}:${task.notes.length}`, 'task.updated', `${PERSONA_BY_ID[persona].org} marked "${task.title}" ${status.replace('_', ' ')}${note ? `: ${note}` : '.'}`, persona, { status }));
         if (task && (status === 'query' || status === 'done'))
           get().notify({ kind: status === 'query' ? 'exception' : 'update', title: `${status === 'query' ? 'Query raised' : 'Done'}: ${task.title}`, body: note ?? `${PERSONA_BY_ID[persona].org} marked it ${status}.`, to: [task.createdBy === 'driver' ? 'transporter' : task.createdBy], link: '/requests' });
       },
@@ -463,6 +534,7 @@ export const useCollab = create<CollabState>()(
       addDoc: (d) => {
         const by = get().persona ?? 'exporter';
         set((s) => ({ docs: [{ ...d, id: uid('doc'), at: Date.now(), log: [{ by, action: 'uploaded', at: Date.now() }] }, ...s.docs] }));
+        emit({ shipmentId: d.shipmentRef, type: 'doc.shared', occurredAt: Date.now(), actor: { org: PERSONA_BY_ID[by].org, seat: by }, source: { system: 'vault', ref: d.sha256 }, payload: { kind: d.kind, name: d.name, sharedWith: d.sharedWith.join(',') || 'nobody' }, evidence: [{ kind: 'file', sha256: d.sha256, label: d.name }], summary: `${d.kind} "${d.name}" uploaded by ${PERSONA_BY_ID[by].org}, visible to ${d.sharedWith.map((r) => ROLES[r].label).join(', ') || 'its owner only'}.` });
         get().notify({ kind: 'update', title: `${d.kind} shared on ${d.shipmentRef}`, body: `${d.name} from ${PERSONA_BY_ID[by].org}. Shared with ${d.sharedWith.map((r) => ROLES[r].label).join(', ') || 'nobody yet'}.`, to: d.sharedWith, link: '/documents' });
       },
       shareDoc: (id, roles) => {
@@ -487,9 +559,21 @@ export const useCollab = create<CollabState>()(
       },
 
       importOrders: (rows) => {
+        // Idempotent on the order number: a row already imported updates it in place.
         const at = Date.now();
-        set((s) => ({ orders: [...rows.map((r) => ({ ...r, id: uid('po'), at })), ...s.orders] }));
-        get().notify({ kind: 'update', title: `${rows.length} orders imported`, body: `From ${rows[0]?.source ?? 'a file'}. Each can become a service request in one click.`, to: ['exporter'], link: '/integrations' });
+        const have = new Map(get().orders.map((o) => [o.po, o]));
+        const added = rows.filter((r) => !have.has(r.po));
+        const updated = rows.filter((r) => have.has(r.po));
+        set((s) => ({
+          orders: [...added.map((r) => ({ ...r, id: uid('po'), at })), ...s.orders.map((o) => {
+            const u = updated.find((r) => r.po === o.po);
+            return u ? { ...o, ...u, at } : o;
+          })],
+        }));
+        if (!rows.length) return 0;
+        const source = rows[0].source;
+        emit({ shipmentId: 'orders', type: 'orders.imported', occurredAt: at, actor: { org: orgOf(get().persona), seat: get().persona ?? 'exporter' }, source: { system: 'csv-import', ref: `${source}:${rows.map((r) => `${r.po}=${r.value}${r.currency}${r.readyDate}`).join('|')}` }, payload: { file: source, added: added.length, updated: updated.length }, summary: `${added.length} order(s) added and ${updated.length} updated from ${source}, after validation.` });
+        get().notify({ kind: 'update', title: `${added.length} added, ${updated.length} updated`, body: `From ${source}. Each order can become a service request in one click.`, to: ['exporter'], link: '/integrations' });
         return rows.length;
       },
       markOrderRequested: (id) => set((s) => ({ orders: s.orders.map((o) => (o.id === id ? { ...o, requested: true } : o)) })),
@@ -516,6 +600,15 @@ export const useCollab = create<CollabState>()(
 useCollab.subscribe((s, prev) => {
   if (s.persona !== prev.persona) rememberSeat(s.persona);
 });
+
+backfillRecord(useCollab.getState());
+
+// Two tabs signed in as different seats see each other's changes: when another tab
+// saves the shared work, this tab reloads it (the seat stays this tab's own).
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'one-shipment.collab.v1') void useCollab.persist.rehydrate();
+  });
 
 /** The seat that is signed in, or null on the sign-in screen. */
 export function usePersona(): Persona | null {

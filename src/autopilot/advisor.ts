@@ -8,6 +8,7 @@
  * a licensed customs broker. Pure: no browser, no network.
  */
 import { PROVIDER_BY_ID } from '@/data/providers';
+import { DISRUPTIONS } from '@/data/shipment';
 import type { ViewId } from '@/lib/routes';
 import { evaluate } from './compliance/engine';
 import { DEMO_EXPORTER } from './compliance/rules';
@@ -179,7 +180,7 @@ export function advise(intent: ShipmentIntent, answers: Answers = {}): ExpertRea
 
 /* --- Problems --------------------------------------------------------------------------- */
 
-export type ProblemKind = 'truck_cutoff' | 'missed_sailing' | 'customs_hold' | 'demurrage' | 'eway_expired' | 'doc_mismatch' | 'lc_discrepancy' | 'payment_delay';
+export type ProblemKind = 'lane_disruption' | 'truck_cutoff' | 'missed_sailing' | 'customs_hold' | 'demurrage' | 'eway_expired' | 'doc_mismatch' | 'lc_discrepancy' | 'payment_delay';
 
 export interface Option {
   title: string;
@@ -202,12 +203,15 @@ export interface Diagnosis {
   runnable: boolean;
   /** Where to act when it cannot. */
   openView?: { view: ViewId; label: string };
+  /** Open the live Co-Pilot on the tracked shipment with this disruption. */
+  copilot?: 'red_sea';
   /** The shipment the incident is about, for a run. */
   intent: ShipmentIntent;
   facts: { place: Place | null; port: GazPlace; containers: number; deadline: string | null; commodity: string };
 }
 
 const PROBLEMS: [ProblemKind, RegExp][] = [
+  ['lane_disruption', /\b(red sea|suez|bab[- ]el[- ]mandeb|houthi\w*|canal (is )?(closed|blocked)|war[- ]risk|shipping lane (is )?(closed|blocked)|route (is )?(closed|blocked))\b/],
   ['truck_cutoff', /\b(broke ?down|break ?down|breakdown|accident|puncture|tyre burst|overturn\w*|engine (failure|trouble)|stranded|stuck on the (road|highway|expressway)|truck (is )?(stuck|stopped|late|delayed))\b/],
   ['missed_sailing', /\b(rolled|roll ?over|missed (the )?(vessel|ship|sailing|cut-?off|boat)|shut ?out|overbook\w*|vessel (left|sailed) without)\b/],
   ['customs_hold', /\b(customs\b.{0,30}\b(query|queries|hold|held|stopped|examination|exam)\b|held (by|at) customs|let export order|leo (is )?(pending|not)|shipping bill (query|stuck|held)|out of charge pending)\b/],
@@ -273,6 +277,27 @@ export function diagnose(text: string): Diagnosis | null {
   const by = deadline ? ` The cut-off is ${deadline}.` : '';
 
   switch (kind) {
+    case 'lane_disruption': {
+      const rs = DISRUPTIONS.red_sea;
+      const [cape, air] = rs.options;
+      return {
+        kind,
+        title: 'Red Sea route disrupted',
+        situation: `The sea leg to Europe runs through Bab-el-Mandeb and Suez. With the route ${/closed|blocked/.test(t) ? 'closed' : 'under an advisory'}, the carrier will divert or the box waits.`,
+        stakes: `Holding course risks the box sitting off the canal at about $${rs.ratePerDay.toLocaleString('en-US')} a day in demurrage and war-risk premium. Payouts tied to on-board and the e-BL do not move while the box stays on its vessel; the LC’s latest shipment and expiry dates may need extending if arrival slips.`,
+        urgency: 'Today',
+        options: [
+          { title: 'Hold course via Suez', detail: 'Wait for the advisory to lift and keep the plan.', tradeoff: `0 days if it clears; $${rs.ratePerDay.toLocaleString('en-US')}/day at risk while it does not` },
+          { title: cape.title, detail: cape.summary, tradeoff: `About +11 days · $${cape.costUsd.toLocaleString('en-US')} · ${Math.round(cape.confidence * 100)}% confidence`, recommended: true },
+          { title: air.title, detail: air.summary, tradeoff: `About −13 days against the Cape · $${air.costUsd.toLocaleString('en-US')} · ${Math.round(air.confidence * 100)}% confidence` },
+        ],
+        plan: ['Open the Co-Pilot on the tracked shipment: it re-prices each option against the live schedule.', 'Choose one; the new ETA goes to every seat and the decision is logged on the record.', 'If arrival slips past the LC dates, ask the buyer to extend them now.'],
+        runnable: false,
+        copilot: 'red_sea',
+        intent,
+        facts,
+      };
+    }
     case 'truck_cutoff':
       return {
         kind,

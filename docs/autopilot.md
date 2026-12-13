@@ -90,6 +90,21 @@ Breakdowns and missed sailings are runnable: **Run the recovery plan** plays the
 the same screens and gates (`src/autopilot/incident.ts`). The others open the page where
 the fix happens (documents, money or trips).
 
+**Lane disruptions** are the ninth kind. "The Red Sea is closed, what now?" gives three
+options: hold course via Suez; the Cape, +11 days, $1,850, 94% (recommended); and sea-air
+via Jebel Ali, about 13 days faster than the Cape, $6,400, 79%. **Open the Co-Pilot** raises
+the advisory on the tracked shipment and opens the outside view, where each option is priced
+against its live schedule.
+
+**For a status question** ("Where is my container?", "When will it reach Rotterdam?"),
+`answerStatus()` in `src/autopilot/status.ts` answers from the shared record:
+- where the box is, and the lamp it is on out of 16;
+- who holds the baton and what they must do;
+- the ETA;
+- the last proof, with its time and hash;
+- each payout and whether it has been released;
+- anything to watch.
+
 Everything here is rules and tables, not a model, so each statement can be traced and
 tested. Figures are planning ranges, not quotes; regulatory points are guidance to
 confirm with a licensed customs broker.

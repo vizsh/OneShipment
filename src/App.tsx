@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useAgentLoop } from '@/components/agents/useAgentLoop';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Minimize2 } from 'lucide-react';
 
@@ -250,6 +251,7 @@ export default function App() {
   useLiveLink();
   usePrefetchPages();
   useSeatSync();
+  useAgentLoop();
   const signedIn = useCollab((s) => s.persona !== null);
   const [entered, setEntered] = useState(false);
   const startTour = () => {

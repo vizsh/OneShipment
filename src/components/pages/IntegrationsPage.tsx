@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { AgentRoster } from '@/components/agents/AgentRoster';
+import { RecordLedger } from '@/components/agents/RecordLedger';
 import { CarbonMap, CbamSheet, LegPlanner, type Shifts } from '@/components/connect/Carbon';
 import { Switchboard } from '@/components/connect/Switchboard';
 import { DashPage, ShipmentPicker } from '@/components/dash/kit';
@@ -14,6 +16,12 @@ export default function IntegrationsPage() {
   return (
     <DashPage view="integrations" subtitle="Where the record gets its facts, and what each shipment emits." actions={<ShipmentPicker />}>
       <Switchboard />
+      <div className="mt-5">
+        <RecordLedger />
+      </div>
+      <div className="mt-5">
+        <AgentRoster />
+      </div>
       <div className="mt-5">
         <SpreadsheetImport />
       </div>

@@ -34,6 +34,8 @@ import type { LatLon } from '@/lib/geo';
 import { viewFromPath, type ViewId } from '@/lib/routes';
 import type { AmbientMode, Tone } from '@/lib/palette';
 import { DARK_STAGE } from '@/lib/stage';
+import { digest } from '@/lib/record';
+import { emit, milestoneDraft, releaseDraft, useRecord } from '@/store/record';
 import {
   DEFAULT_INPUTS,
   batonAt,
@@ -300,6 +302,14 @@ export interface ShipmentState extends Facts {
 let seq = 1;
 const nextId = () => seq++;
 const liveHour = () => (Date.now() - ANCHOR_MS) / 3_600_000;
+const atMs = (h: number) => Math.round(ANCHOR_MS + h * 3_600_000);
+
+/** Write a milestone proof and, when an escrow line waits on it, the release that follows. */
+function recordProof(id: string, h: number, payee: string | null, extra: Parameters<typeof milestoneDraft>[2] = {}) {
+  emit(milestoneDraft(id, atMs(h), extra));
+  const rel = payee ? releaseDraft(id, atMs(h) + 2_000, payee) : null;
+  if (rel) emit(rel);
+}
 
 /**
  * Seeded threads start read, except the newest message in two channels, so the
@@ -589,6 +599,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       const p = PARTNERS[pid];
       const prev = partyOf(s.assignments, id, 'forwarder').org;
       set({ assignments: { ...s.assignments, [id]: pid } });
+      emit({ shipmentId: id, type: 'partner.assigned', occurredAt: Date.now(), actor: { org: ROLES[s.role].org, seat: s.role }, source: { system: 'seat', ref: `${id}:forwarder:${pid}` }, payload: { from: prev, to: p.name }, summary: `${p.name} assigned as forwarder on ${id}, replacing ${prev}. Escrow payee, documents and the thread now point to ${p.short}.` });
       feed('forwarder', `${id} · forwarder reassigned ${prev} → ${p.name}`, 'emerald');
       say(CHANNEL_FOR[id], 'system', `${p.name} is now the freight forwarder on ${id}, taking over from ${prev}. ${p.contact.person} joined the channel.`, {
         chips: [{ kind: 'milestone', label: 'Partner assigned', tone: 'emerald' }, { kind: 'escrow', label: 'Escrow payee updated', tone: 'cobalt' }],
@@ -648,6 +659,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
         // Loading needs a VGM on file; the weighbridge reading is submitted first if missing.
         if (s.actuals.vgm === undefined) s.submitVgm();
         set((st) => ({ actuals: { ...st.actuals, loaded: t } }));
+        recordProof('loaded', t, payeeOf(get().assignments, FLAGSHIP, ESCROW[2]), { payload: { vessel: `${SHIPMENT.vessel} ${SHIPMENT.voyage}`, bay: 34 } });
         get().pushSonar(place('jnpt'), 'emerald');
         get().pushUlip('portgate', `Loaded on board · ${SHIPMENT.vessel} ${SHIPMENT.voyage} · bay 34`);
         feed('forwarder', `Shipped on board · ${CONTAINER} · ${SHIPMENT.vessel}`, 'emerald');
@@ -797,6 +809,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       };
       const hash = await sha256Hex(JSON.stringify(doc));
       set({ docsVerified: true, eblHash: hash });
+      emit({ shipmentId: FLAGSHIP, type: 'docs.reconciled', occurredAt: Date.now(), actor: { org: ROLES.exporter.org, seat: 'exporter', agent: 'document' }, source: { system: 'xray', ref: `${FLAGSHIP}:gross-weight` }, payload: { field: 'gross weight', from: String(XRAY_FIX.from), to: String(XRAY_FIX.to), invoiceVersion: 2 }, evidence: [{ kind: 'e-BL draft v2', sha256: hash, label: 'reconciled e-BL' }], summary: `Invoice amended ${XRAY_FIX.from} → ${XRAY_FIX.to}; invoice, packing list and e-BL now agree. Shipping bill and e-BL re-synced to v2.` });
       get().pushSonar(place('jnpt'), 'emerald');
       feed('ai', `Commercial Invoice gross weight amended ${XRAY_FIX.from} → ${XRAY_FIX.to}`, 'emerald');
       feed('ai', `e-BL re-synced · sha256 ${hash.slice(0, 10)}…`, 'emerald');
@@ -825,6 +838,13 @@ export const useShipment = create<ShipmentState>((set, get) => {
       setTimeout(() => {
         const t = get().nowH;
         set((st) => ({ driving: false, actuals: { ...st.actuals, gateIn: t } }));
+        recordProof('gateIn', t, ESCROW[0].party, {
+          payload: { gate: 'JNPT Gate 4', lat: 18.9496, lon: 72.9511, geofence: 'inside', fastag: 'Khalapur plaza read', truck: SHIPMENT.truck },
+          evidence: [
+            { kind: 'gate-in photo', sha256: digest(`photo|${CONTAINER}|${t.toFixed(4)}`), label: 'driver photo, geo-tagged' },
+            { kind: 'FASTag read', sha256: digest(`fastag|${SHIPMENT.truck}|khalapur`), label: 'FASTag via ULIP' },
+          ],
+        });
         get().pushSonar(place('jnpt'), 'emerald');
         get().pushUlip('portgate', 'OCR gate-in · Gate 4 · OSPU 482190 8 · photo geo-tagged');
         feed('transporter', 'Gate-in confirmed by driver · photo geo-tagged 18.9496°N 72.9511°E', 'emerald');
@@ -846,6 +866,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       if (s.actuals.leo !== undefined || s.actuals.gateIn === undefined) return;
       if (!s.docsVerified || s.customs === 'active') return;
       set((st) => ({ actuals: { ...st.actuals, leo: st.nowH } }));
+      recordProof('leo', get().nowH, ESCROW[1].party, { payload: { shippingBill: SHIPMENT.shippingBill, port: 'INNSA' }, evidence: [{ kind: 'icegate_ack', sha256: digest(`icegate|${SHIPMENT.shippingBill}|leo`), label: 'ICEGATE LEO via ULIP' }] });
       get().pushSonar(place('jnpt'), 'emerald');
       get().pushUlip('icegate', `LEO granted · ${SHIPMENT.shippingBill} · out of charge`);
       feed('broker', `Let Export Order granted on ${SHIPMENT.shippingBill}`, 'emerald');
@@ -864,6 +885,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       const s = get();
       if (s.actuals.vgm !== undefined || s.actuals.gateIn === undefined) return;
       set((st) => ({ actuals: { ...st.actuals, vgm: st.nowH } }));
+      recordProof('vgm', get().nowH, null, { payload: { vgmKg: 12846, weighbridge: 'WB-03', method: 'SOLAS VI/2 method 1' } });
       get().pushUlip('portgate', 'VGM 12,846 kg accepted · WB-03 · SOLAS VI/2');
       feed('forwarder', 'VGM 12,846 kg submitted to terminal (SOLAS VI/2)', 'cobalt');
       say('shp-0482', 'forwarder', 'VGM submitted: 12,846 kg on WB-03, within tolerance.', { chips: [{ kind: 'milestone', label: 'VGM submitted', tone: 'cobalt' }] });
@@ -874,6 +896,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       const s = get();
       if (s.actuals.ebl !== undefined || s.actuals.leo === undefined || !s.docsVerified) return;
       set((st) => ({ actuals: { ...st.actuals, ebl: st.nowH } }));
+      recordProof('ebl', get().nowH, null, { payload: { blNumber: 'KMOL-047W-0482' }, evidence: [{ kind: 'e-BL', sha256: s.eblHash ?? digest('KMOL-047W-0482'), label: 'e-BL content hash' }] });
       get().pushSonar(place('jnpt'), 'cobalt');
       feed('forwarder', `e-BL KMOL-047W-0482 issued · hash anchored ${s.eblHash?.slice(0, 10)}…`, 'emerald');
       say('shp-0482', 'forwarder', 'e-BL KMOL-047W-0482 issued and anchored. Exporter, you can present it under the LC.', {
@@ -890,6 +913,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       const s = get();
       if (s.actuals.lc !== undefined || s.actuals.ebl === undefined) return;
       set((st) => ({ actuals: { ...st.actuals, lc: st.nowH } }));
+      recordProof('lc', get().nowH, ESCROW[3].party, { payload: { presentedWith: 'e-BL KMOL-047W-0482' } });
       get().pushSonar(place('chakan'), 'emerald');
       feed('exporter', `LC proceeds ${ESCROW[3].amount} credited against e-BL presentation`, 'emerald');
       say('shp-0482', 'exporter', `Presented the e-BL under the LC. ${ESCROW[3].amount} credited. Thanks, everyone.`, {
@@ -923,6 +947,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
       if (kind === 'customs_hold') Object.assign(patch, { customs: 'active', customsAtH: s.nowH });
       if (kind === 'red_sea') Object.assign(patch, { redSea: 'active', redSeaAtH: s.nowH });
       set(patch);
+      emit({ shipmentId: FLAGSHIP, type: 'lane.disruption', occurredAt: Date.now(), actor: { org: 'One Shipment', seat: 'platform', agent: 'tracking' }, source: { system: kind === 'customs_hold' ? 'ulip.icegate' : kind === 'highway_delay' ? 'ulip.fastag' : 'advisory', ref: `${FLAGSHIP}:${kind}:${Math.round(s.nowH * 60)}` }, payload: { kind, where: def.where, ratePerDay: def.ratePerDay }, summary: `${def.title}: ${def.where}. The Recovery agent priced the options.` });
 
       get().pushSonar(place(def.place), 'crimson');
       if (kind === 'highway_delay') get().pushUlip('fastag', 'FASTag gap · Khalapur plaza · 42 min no read');
@@ -964,6 +989,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
         },
       }));
 
+      emit({ shipmentId: FLAGSHIP, type: 'recovery.decided', occurredAt: Date.now(), actor: { org: ROLES[s.role].org, seat: s.role, agent: 'recovery' }, source: { system: 'copilot', ref: `${FLAGSHIP}:${d.kind}:${Math.round(d.startedH * 60)}` }, payload: { option: option.title, etaDeltaH: Math.round(etaDeltaH * 10) / 10, costUsd: option.costUsd, exposureUsd: Math.round(accrued) }, summary: `Decision logged: ${option.title}. ETA ${formatDelta(etaDeltaH)} against plan.` });
       get().pushSonar(place(def.place), 'emerald');
       feed('ai', `Recovery executed · ${option.title}`, 'emerald');
       feed('ai', `New ETA Duisburg ${formatStamp(after.deliveredH, 'Europe/Berlin')} CET (${formatDelta(etaDeltaH)})`, 'cobalt');
@@ -985,6 +1011,7 @@ export const useShipment = create<ShipmentState>((set, get) => {
     },
 
     reset: () => {
+      useRecord.getState().resetRecord();
       set((s) => ({
         ...seedFacts(),
         viewH: null,

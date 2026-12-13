@@ -5,7 +5,9 @@ import { ArrowRight, Award, Check, CircleHelp } from 'lucide-react';
 
 import { PROVIDERS } from '@/data/providers';
 import { formatAgo } from '@/lib/format';
+import { formatUsd } from '@/lib/format';
 import { formatMoney, toInr } from '@/lib/money';
+import { normalise, requestStage, STAGE_FLOW, STAGE_LABEL, STAGE_MEANS, validityText, type RequestStage } from '@/lib/requests';
 import { SERVICE_META, useCollab, type RequestResponse, type ServiceRequest } from '@/store/collab';
 
 /** Every answer on one scale, ranked by what matters to the person choosing. */
@@ -49,6 +51,8 @@ export const laneOf = (r: ServiceRequest) => (r.from === r.to ? r.from : `${r.fr
 
 export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
   const award = useCollab((s) => s.award);
+  const tasks = useCollab((s) => s.tasks);
+  const stage = requestStage(r, tasks, now);
   const cancel = useCollab((s) => s.cancelRequest);
   const [priority, setPriority] = useState<Priority>('balanced');
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -84,6 +88,8 @@ export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
         </dl>
       </header>
 
+      <Lifecycle stage={stage} />
+
       {many && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-hairline)] px-6 py-3">
           <span className="text-[13px] text-muted">What matters most on this one?</span>
@@ -111,6 +117,7 @@ export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
           const won = r.awardedTo === b.x.fromName;
           const best = i === 0 && many && r.status === 'open';
           const money = formatMoney(b.x.amount ?? 0, b.x.currency ?? 'INR');
+          const n = normalise(b.x, now, r.contract);
           return (
             <motion.li key={b.x.id} layout transition={{ type: 'spring', stiffness: 380, damping: 36 }} className={clsx('border-t border-[var(--color-hairline)] px-6 py-4', (best || won) && 'bg-white')}>
               <div className="grid grid-cols-[52px_minmax(150px,1.2fr)_minmax(100px,1fr)_minmax(80px,0.8fr)_minmax(80px,0.8fr)_108px] items-center gap-5 max-xl:grid-cols-[52px_1fr_auto]">
@@ -127,6 +134,8 @@ export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
                     <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-emerald)]">
                       <Check size={16} /> Awarded
                     </span>
+                  ) : r.status === 'open' && n.lapsed ? (
+                    <span className="text-[12.5px] font-semibold text-subtle">Quote lapsed</span>
                   ) : r.status === 'open' ? (
                     <button onClick={() => setConfirm(confirm === b.x.id ? null : b.x.id)} aria-expanded={confirm === b.x.id} className={best ? 'lever-btn !h-9' : 'key-btn !h-9'}>
                       <Award size={14} /> Award
@@ -134,7 +143,17 @@ export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
                   ) : null}
                 </div>
               </div>
-              {b.x.note && <p className="mt-2.5 pl-[72px] text-[12.5px] text-muted">{b.x.note}</p>}
+              <p className="num mt-2 pl-[72px] text-[12px] text-subtle" data-testid="quote-normalised">
+                {b.x.currency !== 'USD' && <>≈ {formatUsd(n.usd)} at today’s rate · </>}
+                {n.deltaUsd !== null && (
+                  <span className={n.deltaUsd <= 0 ? 'text-[var(--color-emerald)]' : 'text-[var(--color-crimson)]'}>
+                    {n.deltaUsd <= 0 ? '−' : '+'}
+                    {formatUsd(Math.abs(n.deltaUsd))} vs your contract ·{' '}
+                  </span>
+                )}
+                {r.status === 'open' ? <span className={n.validFor < 6 ? 'text-[var(--color-crimson)]' : ''}>{validityText(n.validFor)}</span> : <span>quoted {((x) => (x === 'now' ? 'just now' : `${x} ago`))(formatAgo((now - b.x.at) / 3_600_000))}</span>}
+              </p>
+              {b.x.note && <p className="mt-1 pl-[72px] text-[12.5px] text-muted">{b.x.note}</p>}
               <AnimatePresence>
                 {confirm === b.x.id && r.status === 'open' && (
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} className="overflow-hidden">
@@ -175,6 +194,26 @@ export function BidRoom({ r, now }: { r: ServiceRequest; now: number }) {
         )}
       </footer>
     </section>
+  );
+}
+
+/** Where the request is in its life (doc §5.3); every seat derives the same stage. */
+function Lifecycle({ stage }: { stage: RequestStage }) {
+  const off = stage === 'expired' || stage === 'cancelled';
+  const at = off ? -1 : STAGE_FLOW.indexOf(stage);
+  return (
+    <div className="border-t border-[var(--color-hairline)] px-6 py-3" data-stage={stage}>
+      <ol className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11.5px]" aria-label="Request lifecycle">
+        {STAGE_FLOW.map((s, i) => (
+          <li key={s} className="flex items-center gap-1" aria-current={i === at ? 'step' : undefined}>
+            <span className={clsx('rounded-full px-2 py-0.5 font-semibold', i < at ? 'text-[var(--color-emerald)]' : i === at ? 'bg-ink text-white' : 'text-subtle')}>{STAGE_LABEL[s]}</span>
+            {i < STAGE_FLOW.length - 1 && <span className="text-subtle">›</span>}
+          </li>
+        ))}
+        {off && <li className="ml-2 rounded-full bg-[rgb(200_40_40/0.1)] px-2 py-0.5 font-semibold text-[var(--color-crimson)]">{STAGE_LABEL[stage]}</li>}
+      </ol>
+      <p className="mt-1 text-[12px] text-muted">{STAGE_MEANS[stage]}</p>
+    </div>
   );
 }
 

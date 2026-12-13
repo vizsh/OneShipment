@@ -142,6 +142,8 @@ export interface Brief {
   scenario?: string | null;
   /** The brief describes a problem: what the advisor made of it. */
   diagnosis?: Diagnosis | null;
+  /** The brief asks where a shipment is: answered live from the record. */
+  status?: boolean;
 }
 
 export interface CursorState {

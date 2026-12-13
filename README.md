@@ -12,7 +12,7 @@ The shared workspace where an Indian exporter, their freight forwarder, customs 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1c2321?logo=typescript&logoColor=3178C6)
 ![Three.js](https://img.shields.io/badge/WebGL-three.js%20%2B%20R3F-1c2321?logo=threedotjs&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7-1c2321?logo=vite&logoColor=FFD62E)
-![Tests](https://img.shields.io/badge/tests-194%20passing-2FA866)
+![Tests](https://img.shields.io/badge/tests-216%20passing-2FA866)
 ![PS1](https://img.shields.io/badge/LogiTHON%202026-Problem%20statement%201-2747B8)
 
 [**Explainer: who it is for and why**](docs/one-shipment-explainer.html) · [**Partner strategy: Softlink Global and MSSIDC**](docs/strategy/README.md) · [All docs](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [PS1 coverage](docs/PS1-COVERAGE.md) · [Seats and flows](docs/PERSONAS.md) · [Glossary](docs/DOMAIN.md) · [Demo script](docs/DEMO-SCRIPT.md) · [Design system](DESIGN.md)
@@ -273,7 +273,7 @@ npm run dev            # http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typecheck, then production build to `dist/` |
-| `npm test` | 194 Vitest tests: schedule engine, autopilot (scenarios, expert read, diagnosis), glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
+| `npm test` | 216 Vitest tests: shared record and hash chain, request lifecycle, validators, alerts, driver geofence, readiness, outcomes, schedule engine, autopilot (scenarios, expert read, diagnosis), glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
 | `npm run lint` | ESLint, including the rule that keeps the Anthropic SDK out of the browser |
 | `npm run smoke:autopilot` | Playwright smoke run (needs `playwright` and Chromium): all six gates, the three partner portals, Tally import, sailings, truck checks and email; then a run that skips the transporter gate and must open no road portal or truck checks |
 
@@ -319,7 +319,7 @@ CHANGELOG.md              what changed, by date
 ## Quality bar
 
 - **Types:** TypeScript strict, `tsc -b` clean.
-- **Tests:** 194 passing (`vitest`).
+- **Tests:** 216 passing (`vitest`).
 - **Lint:** 0 errors.
 - **Design:** the Signal-Box Route Panel system in [`DESIGN.md`](DESIGN.md).
   - Enamel ground, graphite type and lamp colours.

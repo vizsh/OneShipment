@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { ArrowUp, Loader2, Play } from 'lucide-react';
 
 import { diagnose } from '@/autopilot/advisor';
+import { isStatusQuery } from '@/autopilot/status';
 import { EXAMPLES } from '@/autopilot/golden';
 import { applyAnswers, inferAnswers } from '@/autopilot/localParser';
 import { parseRequirement } from '@/autopilot/parseRequirement';
 import { useAutopilot } from '@/autopilot/store';
 import { bootDemo } from './boot';
 import { BriefCard } from './BriefCard';
-import { DiagnosisCard, ExpertRead, ScenarioCards } from './Expertise';
+import { DiagnosisCard, ExpertRead, ScenarioCards, StatusCard } from './Expertise';
 
 export function AutopilotChat() {
   const brief = useAutopilot((s) => s.brief);
@@ -23,13 +24,18 @@ export function AutopilotChat() {
     const t = text.trim();
     if (!t || brief.parsing) return;
     setDraft('');
+    // "Where is my container?" is answered from the record, live.
+    if (isStatusQuery(t)) {
+      setBrief({ text: t, base: null, intent: null, answers: {}, source: 'offline', reason: 'Answered from the shared record', parsing: false, error: null, scenario: null, diagnosis: null, status: true });
+      return;
+    }
     // A problem ("the truck broke down", "customs query on our shipping bill") gets a diagnosis, not a shipment plan.
     const dx = diagnose(t);
     if (dx) {
-      setBrief({ text: t, base: dx.intent, intent: dx.intent, answers: {}, source: 'offline', reason: 'Problems are read by the built-in advisor', parsing: false, error: null, scenario: null, diagnosis: dx });
+      setBrief({ text: t, base: dx.intent, intent: dx.intent, answers: {}, source: 'offline', reason: 'Problems are read by the built-in advisor', parsing: false, error: null, scenario: null, diagnosis: dx, status: false });
       return;
     }
-    setBrief({ text: t, base: null, intent: null, answers: {}, source: null, reason: null, parsing: true, error: null, scenario: null, diagnosis: null });
+    setBrief({ text: t, base: null, intent: null, answers: {}, source: null, reason: null, parsing: true, error: null, scenario: null, diagnosis: null, status: false });
     const out = await parseRequirement(t);
     // Ignore a reply for a brief the user has since replaced.
     if (useAutopilot.getState().brief.text !== t) return;
@@ -50,6 +56,8 @@ export function AutopilotChat() {
               <div className="flex items-center gap-2 text-[12px] text-subtle" role="status">
                 <Loader2 size={13} className="animate-spin" /> Reading your request…
               </div>
+            ) : brief.status ? (
+              <StatusCard />
             ) : brief.diagnosis ? (
               <DiagnosisCard dx={brief.diagnosis} />
             ) : (

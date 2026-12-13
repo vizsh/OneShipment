@@ -104,7 +104,7 @@ function AfterRun() {
     disposeRun();
     const s = useAutopilot.getState();
     s.resetRun();
-    s.setBrief({ text: '', base: null, intent: null, answers: {}, source: null, reason: null, parsing: false, error: null, scenario: null, diagnosis: null });
+    s.setBrief({ text: '', base: null, intent: null, answers: {}, source: null, reason: null, parsing: false, error: null, scenario: null, diagnosis: null, status: false });
   };
   return (
     <div className="flex items-center gap-2 border-t border-hairline px-4 py-2.5 text-[12px]" data-autopilot-ui>

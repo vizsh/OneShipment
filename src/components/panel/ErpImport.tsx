@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Check, FileSpreadsheet, Upload } from 'lucide-react';
+import clsx from 'clsx';
 
 import { formatMoney, INR_PER, type Currency } from '@/lib/money';
+import { judgeRow, type OrderRow, type RowAction } from '@/lib/validate';
 import { useCollab, usePersona, type ImportedOrder } from '@/store/collab';
 import { useShipment } from '@/store/shipment';
 import { LampDot } from './RoutePanel';
@@ -13,7 +15,7 @@ import { Plate } from './kit';
 /** In the order's own currency; a code we do not know is shown as written. */
 const priced = (v: number, c: string) => (c in INR_PER ? formatMoney(v, c as Currency) : `${c} ${v.toLocaleString('en-IN')}`);
 
-type Field = keyof Pick<ImportedOrder, 'po' | 'buyer' | 'product' | 'hs' | 'qty' | 'weightKg' | 'value' | 'currency' | 'destination' | 'readyDate'>;
+type Field = keyof Pick<ImportedOrder, 'po' | 'buyer' | 'product' | 'hs' | 'qty' | 'weightKg' | 'value' | 'currency' | 'destination' | 'readyDate' | 'container'>;
 const FIELDS: { id: Field; label: string; hints: string[]; num?: boolean }[] = [
   { id: 'po', label: 'Order number', hints: ['po', 'order', 'so', 'ref'] },
   { id: 'buyer', label: 'Buyer', hints: ['buyer', 'customer', 'consignee', 'party'] },
@@ -25,13 +27,38 @@ const FIELDS: { id: Field; label: string; hints: string[]; num?: boolean }[] = [
   { id: 'currency', label: 'Currency', hints: ['currency', 'ccy', 'cur'] },
   { id: 'destination', label: 'Destination', hints: ['destination', 'port', 'pod', 'to', 'country'] },
   { id: 'readyDate', label: 'Ready date', hints: ['ready', 'date', 'etd', 'dispatch'] },
+  { id: 'container', label: 'Container', hints: ['container', 'cntr', 'box'] },
 ];
 
-const SAMPLE = `Sales Order,Customer,Item Description,HSN,Qty,Gross Wt (kg),Invoice Value,Cur,Port of Discharge,Ready By
-SO-24-1182,Rhein-Ruhr Antriebstechnik GmbH,Gearbox housing GH-220,8708.40,180,6420,94200,USD,Rotterdam (NLRTM),2026-12-19
-SO-24-1186,Nordhafen Maschinenbau AG,Transmission shaft TS-90,8483.10,420,8150,71850,EUR,Hamburg (DEHAM),2026-12-22
-SO-24-1191,Gulf Hydraulics FZE,Pump flange PF-18,8413.91,900,3310,28600,USD,Jebel Ali (AEJEA),2026-12-17
-SO-24-1194,Midwest Drive Systems Inc,Differential carrier DC-4,8708.50,240,9870,132400,USD,Savannah (USSAV),2026-12-28`;
+const ACTION: Record<RowAction, { label: string; tone: string }> = {
+  add: { label: 'Add', tone: 'text-[var(--color-emerald)]' },
+  update: { label: 'Update', tone: 'text-[var(--lever)]' },
+  unchanged: { label: 'Already in', tone: 'text-subtle' },
+  reject: { label: 'Reject', tone: 'text-[var(--color-crimson)]' },
+};
+
+const STEPS = ['Upload', 'Map columns', 'Validate', 'Preview', 'Commit'];
+
+function Steps({ at }: { at: number }) {
+  return (
+    <ol className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-[12px]" aria-label="Import steps">
+      {STEPS.map((s, i) => (
+        <li key={s} className={clsx('flex items-center gap-1.5', i <= at ? 'font-semibold text-ink' : 'text-subtle')} aria-current={i === at ? 'step' : undefined}>
+          <span className={clsx('num grid h-5 w-5 place-items-center rounded-full text-[10.5px]', i < at ? 'bg-[var(--color-emerald)] text-white' : i === at ? 'bg-ink text-white' : 'bg-[rgb(28_35_33/0.08)]')}>{i < at ? <Check size={11} /> : i + 1}</span>
+          {s}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const SAMPLE = `Sales Order,Customer,Item Description,HSN,Qty,Gross Wt (kg),Invoice Value,Cur,Port of Discharge,Ready By,Container
+SO-24-1182,Rhein-Ruhr Antriebstechnik GmbH,Gearbox housing GH-220,8708.40,180,6420,94200,USD,Rotterdam (NLRTM),2027-01-19,OSPU 482190 8
+SO-24-1186,Nordhafen Maschinenbau AG,Transmission shaft TS-90,8483.10,420,8150,71850,EUR,Hamburg (DEHAM),2027-01-22,
+SO-24-1191,Gulf Hydraulics FZE,Pump flange PF-18,8413.91,900,3310,28600,USD,Jebel Ali (AEJEA),2027-01-17,
+SO-24-1194,Midwest Drive Systems Inc,Differential carrier DC-4,8708.50,240,9870,132400,USD,Savannah (USSAV),2027-01-28,
+SO-24-1197,Kanto Seiki KK,Brake caliper BC-7,87O8.30,600,4100,51800,USD,Yokohama (JPYOK),2027-02-03,
+SO-24-1199,Rhein-Ruhr Antriebstechnik GmbH,Gearbox housing GH-240,8708.40,120,4380,63100,USD,Rotterdam (NLRTM),2027-02-05,OSPU 482190 3`;
 
 /** RFC-4180-ish: quoted fields, embedded commas and doubled quotes. Tabs work too. */
 function parseCsv(text: string): string[][] {
@@ -93,13 +120,15 @@ export function SpreadsheetImport() {
 
   const preview = useMemo(() => {
     if (!file || !map) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    const existing = new Map<string, OrderRow>(orders.map((o) => [o.po, o]));
     return file.rows.slice(1).map((r) => {
       const get = (f: Field) => (map[f] >= 0 ? r[map[f]] ?? '' : '');
       const num = (f: Field) => Number(get(f).replace(/[^0-9.]/g, '')) || 0;
-      const missing = FIELDS.filter((f) => ['po', 'product', 'destination'].includes(f.id) && !get(f.id)).map((f) => f.label);
-      return { row: { po: get('po'), buyer: get('buyer'), product: get('product'), hs: get('hs'), qty: num('qty'), weightKg: num('weightKg'), value: num('value'), currency: get('currency') || 'USD', destination: get('destination'), readyDate: get('readyDate'), source: file.name }, missing };
+      const row = { po: get('po'), buyer: get('buyer'), product: get('product'), hs: get('hs'), qty: num('qty'), weightKg: num('weightKg'), value: num('value'), currency: get('currency') || 'USD', destination: get('destination'), readyDate: get('readyDate'), container: get('container') || undefined, source: file.name };
+      return { row, verdict: judgeRow(row, existing, today) };
     });
-  }, [file, map]);
+  }, [file, map, orders]);
 
   if (persona?.role !== 'exporter')
     return (
@@ -108,7 +137,8 @@ export function SpreadsheetImport() {
       </Plate>
     );
 
-  const ok = preview.filter((p) => p.missing.length === 0);
+  const ok = preview.filter((p) => p.verdict.action === 'add' || p.verdict.action === 'update');
+  const count = (a: RowAction) => preview.filter((p) => p.verdict.action === a).length;
   return (
     <div id="import" className="scroll-mt-6">
       <Plate
@@ -120,6 +150,7 @@ export function SpreadsheetImport() {
           </button>
         }
       >
+        <Steps at={!file ? 0 : 3} />
         {!file ? (
           <button onClick={() => input.current?.click()} onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -167,7 +198,7 @@ export function SpreadsheetImport() {
               <table className="w-full min-w-[760px] text-[12.5px]">
                 <thead>
                   <tr className="text-left">
-                    {['', 'Order', 'Buyer', 'Product', 'HS', 'Weight', 'Value', 'Destination', 'Ready'].map((h) => (
+                    {['Action', 'Order', 'Buyer', 'Product', 'HS', 'Weight', 'Value', 'Destination', 'Ready', 'Checks'].map((h) => (
                       <th key={h} className="border-b border-[var(--color-hairline)] px-3 py-2 text-[12px] font-medium text-muted">
                         {h}
                       </th>
@@ -175,10 +206,12 @@ export function SpreadsheetImport() {
                   </tr>
                 </thead>
                 <tbody>
-                  {preview.map(({ row, missing }, i) => (
-                    <tr key={i} className="border-b border-[var(--color-hairline)] last:border-0">
-                      <td className="px-3 py-2" title={missing.length ? `Missing: ${missing.join(', ')}` : 'Ready to import'}>
-                        <LampDot state={missing.length ? 'red' : 'green'} />
+                  {preview.map(({ row, verdict }, i) => (
+                    <tr key={i} className="border-b border-[var(--color-hairline)] align-top last:border-0" data-action={verdict.action}>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <span className={clsx('flex items-center gap-1.5 font-semibold', ACTION[verdict.action].tone)}>
+                          <LampDot state={verdict.action === 'reject' ? 'red' : verdict.issues.length ? 'lever' : 'green'} /> {ACTION[verdict.action].label}
+                        </span>
                       </td>
                       <td className="num px-3 py-2 font-semibold text-ink">{row.po || '·'}</td>
                       <td className="max-w-[180px] truncate px-3 py-2">{row.buyer}</td>
@@ -190,6 +223,20 @@ export function SpreadsheetImport() {
                       </td>
                       <td className="px-3 py-2">{row.destination}</td>
                       <td className="num px-3 py-2">{row.readyDate}</td>
+                      <td className="min-w-[220px] px-3 py-2 text-[11.5px]">
+                        {verdict.issues.length === 0 ? (
+                          <span className="text-[var(--color-emerald)]">Passes: HS, UN/LOCODE{row.container ? ", ISO 6346" : ""} and date</span>
+                        ) : (
+                          <ul className="space-y-0.5">
+                            {verdict.issues.map((x, k) => (
+                              <li key={k} className={x.level === 'error' ? 'text-[var(--color-crimson)]' : 'text-[var(--color-ink-2)]'}>
+                                {x.level === 'error' ? '✕ ' : '! '}
+                                {x.text}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -197,7 +244,7 @@ export function SpreadsheetImport() {
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[12.5px] text-muted">
-                {ok.length} of {preview.length} rows ready{preview.length - ok.length ? ` · ${preview.length - ok.length} need an order number, product and destination` : ''}
+                {count('add')} to add · {count('update')} to update · {count('unchanged')} already in · {count('reject')} rejected with reasons. Re-importing the same file changes nothing.
               </span>
               <button
                 disabled={!ok.length}
@@ -208,7 +255,7 @@ export function SpreadsheetImport() {
                 }}
                 className="lever-btn"
               >
-                Import {ok.length} order{ok.length === 1 ? '' : 's'} <ArrowRight size={15} />
+                Commit {ok.length} order{ok.length === 1 ? '' : 's'} <ArrowRight size={15} />
               </button>
             </div>
           </div>

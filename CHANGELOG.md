@@ -4,6 +4,43 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Brought up to the project document
+Each feature in the team's project document was checked against the build, and the gaps were closed. [docs/DOC-PARITY.md](docs/DOC-PARITY.md) maps each feature to its code.
+
+- **Shared record:**
+  - every fact is an event with who, when (happened and recorded), source, proof hashes and a summary;
+  - append-only and hash-chained (SHA-256), with idempotent ingestion keyed on source, reference and type;
+  - Connections shows the ledger, with **Verify chain**, a tamper test and **Export as evidence**;
+  - store actions, requests, awards, tasks, imports, alerts and agents all write to it.
+- **Requests:**
+  - lifecycle from Draft to Done, plus Expired and Cancelled;
+  - a 72 h request window and per-quote validity, so a lapsed quote cannot be awarded;
+  - quotes compared in USD against the contracted rate;
+  - the award holds the fee in escrow and tells the losing bidders.
+- **Reminders and escalations:**
+  - a reminder at half-time, an overdue notice to the holder, and an escalation to the exporter after 2 h;
+  - an alert when the baton is overdue.
+- **Agents:**
+  - eight agents with contracts (trigger, tools, guardrail, autonomy level 0–3) and their latest work from the record;
+  - the Comms agent drafts into an outbox for approval, or sends within policy if the organisation opts in.
+- **Driver link:**
+  - "I'm at Gate 4" with a 500 m geofence;
+  - "I'm stuck" with five reasons;
+  - a 72 h link expiry;
+  - English, Hindi and Marathi.
+- **Order import:**
+  - five steps, from upload to commit;
+  - each row checked: HS code, UN/LOCODE, ISO 6346 container check digit and date;
+  - add, update, already in or reject, with reasons; re-importing the same file changes nothing.
+- **Autopilot:**
+  - "Where is my container?" is answered from the record, with lamp, baton, ETA, last proof and payouts;
+  - "The Red Sea is closed, what now?" prices hold, the Cape, and sea-air, and opens the Co-Pilot.
+- **First-export readiness:** IEC, GSTIN (check character verified), AD code, LUT, RCMC and Udyam. Each gap can be turned into a task.
+- **Programme outcomes** for a state MSME agency: a consent-only funnel; cells under 5 are hidden and values are shown in bands.
+- **Two tabs:** collaboration changes now reach other tabs of the same browser.
+- **Docs:** removed a duplicated copy of the Autopilot section from this changelog.
+- 22 new tests (216 total).
+
 ### Autopilot: scenarios, story and expertise
 - **Four prepared scenarios** in the Autopilot panel, each with its own link (`?autopilot=<id>`): controlled cargo to Paris, auto parts to Hamburg (CIF), pharma to Rotterdam (DDP, cold chain) and a truck breakdown before the vessel cut-off. Each has a hand-written story per chapter and puts the connectors to work: Tally, VAHAN, e-way bill, the partner portals, sailings and the booking-email reader.
 - **Story in captions and voice:** one line at a time, the caption lighting each word as the voice reaches it. Speed changes the speaking rate mid-line without losing words; pause, resume, skip and stop keep voice and caption together. Voice is off by default, with a voice picker that prefers Indian English.
@@ -36,17 +73,6 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 - **Fixed:** after the first sign-in the browser skipped the landing page for good. Opening the site now always starts there; refreshing an inner page keeps the seat.
 - The seat belongs to the tab, so two tabs can hold two seats.
 - 4 new tests (131 total).
-
-## 2026-12-13
-
-### Autopilot: scenarios, story and expertise
-- **Four prepared scenarios** in the Autopilot panel, each with its own link (`?autopilot=<id>`): controlled cargo to Paris, auto parts to Hamburg (CIF), pharma to Rotterdam (DDP, cold chain) and a truck breakdown before the vessel cut-off. Each has a hand-written story per chapter and puts the connectors to work: Tally, VAHAN, e-way bill, the partner portals, sailings and the booking-email reader.
-- **Story in captions and voice:** one line at a time, the caption lighting each word as the voice reaches it. Speed changes the speaking rate mid-line without losing words; pause, resume, skip and stop keep voice and caption together. Voice is off by default, with a voice picker that prefers Indian English.
-- **Expert read** for any brief: route and days per leg, likely cost from partner price bands, the paperwork checklist, what to watch with what to do, and tips.
-- **Problems in plain words:** eight kinds recognised (breakdown before cut-off, missed sailing, customs hold, demurrage, expired e-way bill, document mismatch, LC discrepancy, late payment), with stakes, options and a plan. Breakdowns and missed sailings run as a recovery plan through the same gates.
-- **Deeper reading of a brief:** the Incoterm decides who books which leg; inland origins get their usual export port; container counts, Incoterms and ready dates answer their own follow-ups. 17 more places and 14 more ports, 14 more fictional partners (58), and 3 more rules (27): cold chain, temperature insurance and the EU written confirmation for APIs. EU import rules now apply only when import clearance is ours.
-- **Fixed:** a run started from a partner's seat stalled on the exporter's pages; it now takes the exporter's seat. The approval gate now waits for your decision before its line is spoken, and holds a decision made early.
-- 14 new tests (194 total).
 
 ### Partner portals and connectors in the Autopilot replay (branch `claude/story-connectors`)
 Ported from the team's reference repo (`shreyascoder2006/atharva_clg`, commits `0634e63`, `9b615b3`, `ce70894`, `8ebac22`).

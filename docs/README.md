@@ -10,6 +10,7 @@ Everything about One Shipment beyond the [main README](../README.md), grouped by
 | [DOMAIN.md](DOMAIN.md) | Export terms, documents and Indian systems in plain language. Inside the app, the glossary (book icon, top right, or `?`) holds 119 terms. |
 | [PERSONAS.md](PERSONAS.md) | The five seats, their own books of work, and what each can open |
 | [PS1-COVERAGE.md](PS1-COVERAGE.md) | Each LogiTHON problem-statement requirement and where it lives |
+| [DOC-PARITY.md](DOC-PARITY.md) | Each feature in the team's project document, where it lives in the build, and what is still simulated |
 | [../PRODUCT.md](../PRODUCT.md) | Product context: users, purpose, principles |
 
 ## Build and change it

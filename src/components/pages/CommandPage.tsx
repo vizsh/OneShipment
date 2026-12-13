@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ProgrammeOutcomes } from '@/components/desk/FirstExport';
 import clsx from 'clsx';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
 import { ArrowRight, Crosshair, X } from 'lucide-react';
@@ -226,6 +227,9 @@ export default function CommandPage() {
           <Feed />
         </div>
       </Plate>
+      <div className="mt-5">
+        <ProgrammeOutcomes />
+      </div>
       <p className="mt-4 flex items-center gap-2 text-[12px] text-subtle">
         <LampDot state="off" /> Every figure on this page is synthetic demo data.
       </p>
