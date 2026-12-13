@@ -4,6 +4,24 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Live views: a richer story mode
+- **Translucent design:**
+  - a see-through chapter panel with a gold progress edge, an icon per chapter and figures that count up;
+  - a "film" frame: letterbox bars, a vignette and a title card that wipes in for each chapter.
+- **Spotlight and camera:** each chapter spotlights its own labels in the scene and dims the rest; the camera turns slowly around the subject while a chapter plays.
+- **Filmstrip:** every chapter in a strip at the bottom with its own progress; click any to jump.
+- **Things to do in each chapter:**
+  - change the scene: night shift, monsoon rain, congestion heat;
+  - open the page where that step is acted on: Document X-Ray, escrow in Money, the delay board, messages, the workspace.
+- **More chapters:**
+  - ports gain the reefer stack (cold-chain proof);
+  - roads gain driver hazard reports;
+  - every story ends on "What happens next": who holds the baton and what they must do.
+- **Pacing:**
+  - each chapter lasts as long as its text needs;
+  - the story pauses while the pointer is on the panel or the scene is dragged;
+  - the keys 1–9 jump to a chapter.
+
 ### Live views: story mode and smoother rendering
 - **Story mode:**
   - each terminal and road opens with a short story in chapters (overview, gate, customs yard, cranes; or road, truck, incident, congestion);

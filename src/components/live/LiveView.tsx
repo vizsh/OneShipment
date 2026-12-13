@@ -25,6 +25,26 @@ import { buildRoad, roadLabels, RoadScene } from './road/RoadScene';
  * or from the command bar; Esc or "Globe" goes back to exactly where you were.
  */
 /**
+ * While a story plays, the camera turns slowly around its target, like a crane shot,
+ * so each chapter is a moving picture rather than a still. It starts after the flight in.
+ */
+function StoryDrift({ active, controls }: { active: boolean; controls: React.RefObject<CameraControls | null> }) {
+  const since = useRef(0);
+  useFrame((_, dt) => {
+    const c = controls.current;
+    if (!active || !c) {
+      since.current = 0;
+      return;
+    }
+    since.current += dt;
+    if (since.current < 2.2) return;
+    const ease = Math.min(1, (since.current - 2.2) / 2);
+    void c.rotate(0.028 * dt * ease, 0, false);
+  });
+  return null;
+}
+
+/**
  * Shadows redrawn every other frame rather than every frame. The scenery is static and the
  * moving cranes and trucks are slow, so the difference cannot be seen, but the shadow pass
  * is the most expensive part of a frame on an integrated GPU.
@@ -145,6 +165,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
   const target = useMemo(() => new Vector3(...poses[0].target), [poses]);
   const [follow, setFollow] = useState(false);
   const [story, setStory] = useState(false);
+  const [drift, setDrift] = useState(false);
   const fly = (p: CamPose, smooth = true) => {
     setFollow(!!p.follow);
     if (p.follow && road) {
@@ -228,6 +249,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
           <GroundRings labels={labels} />
           <LabelProjector labels={labels} />
           {road && <Follow active={follow} at={road.hero} controls={controls} target={target} />}
+          <StoryDrift active={story && drift && !follow} controls={controls} />
           <CameraControls ref={controls} makeDefault minDistance={18} maxDistance={2600} maxPolarAngle={Math.PI * 0.47} smoothTime={0.6} draggingSmoothTime={0.15} />
           {phase === 'first' && (
             <FirstFrames
@@ -250,12 +272,34 @@ function LiveScene({ view }: { view: LiveViewDef }) {
         <AnimatePresence>
           {phase === 'ready' && story && (
             <LiveStory
-              input={{ view, cranes: port?.jobs.length ?? 0, gateQueue: ctx.gateQueue, customsAlert: ctx.customsAlert, hero, incident, poses: poses.map((p) => p.label) }}
+              input={{
+                view,
+                cranes: port?.jobs.length ?? 0,
+                gateQueue: ctx.gateQueue,
+                customsAlert: ctx.customsAlert,
+                hero,
+                incident,
+                poses: poses.map((p) => p.label),
+                toggles: { night: tod === 'night', rain, heat },
+              }}
+              onToggle={(k) => {
+                if (k === 'night') setTod((d) => (d === 'night' ? 'day' : 'night'));
+                else if (k === 'rain') setRain((x) => !x);
+                else setHeat((x) => !x);
+              }}
+              onOpen={(v) => {
+                exit();
+                useShipment.getState().setView(v);
+              }}
+              onPlaying={setDrift}
               onFly={(label) => {
                 const p = poses.find((q) => q.label === label);
                 if (p) fly(p);
               }}
-              onClose={() => setStory(false)}
+              onClose={() => {
+                setStory(false);
+                setDrift(false);
+              }}
             />
           )}
         </AnimatePresence>
@@ -340,7 +384,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
           </div>
         )}
 
-        <div className="pointer-events-none absolute bottom-2 left-4 font-mono text-[10px] text-white/40">
+        <div className={`pointer-events-none absolute bottom-2 left-4 font-mono text-[10px] text-white/40 ${story ? 'hidden' : ''}`}>
           {port ? 'Terminal layout, vessel, cranes and traffic are generated, not surveyed.' : 'Road geometry, traffic and hazards are generated, not surveyed.'} Lighting follows the real sun over {view.at[0].toFixed(2)}°, {view.at[1].toFixed(2)}° in Live.
         </div>
       </motion.div>

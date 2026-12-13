@@ -32,6 +32,12 @@ export const TONE_HEX: Record<LabelTone, string> = {
 };
 
 const els = new Map<string, HTMLElement>();
+
+/** Story mode's spotlight: the labels a chapter is about. Others dim; these stay lit at any distance. */
+let spot: Set<string> | null = null;
+export function setSpotlight(ids: string[] | null) {
+  spot = ids && ids.length ? new Set(ids) : null;
+}
 const pos = new Map<string, Vector3>();
 
 export function LabelLayer({ labels }: { labels: LiveLabel[] }) {
@@ -114,7 +120,8 @@ export function LabelProjector({ labels }: { labels: LiveLabel[] }) {
       const dist = camPos.distanceTo(p);
       const visible = ndc.z < 1 && Math.abs(ndc.x) < 1.15 && Math.abs(ndc.y) < 1.15;
       // Fade far labels so a wide shot is not buried in text.
-      const o = visible ? Math.max(0, Math.min(1, 1.6 - dist / 1400)) : 0;
+      let o = visible ? Math.max(0, Math.min(1, 1.6 - dist / 1400)) : 0;
+      if (spot) o = spot.has(l.id) ? (visible ? 1 : 0) : o * 0.16;
       items.push({ l, el, x: ((ndc.x + 1) / 2) * size.width, y: ((1 - ndc.y) / 2) * size.height, o, dist });
     }
     items.sort((a, b) => RANK[a.l.tone] - RANK[b.l.tone] || a.dist - b.dist);
