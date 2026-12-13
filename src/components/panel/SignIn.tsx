@@ -1,10 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Route } from 'lucide-react';
+import { ArrowDown, ArrowRight, Route } from 'lucide-react';
 
 import { Logo } from '@/components/hud/TopBar';
 import { GlossaryButton } from '@/components/shell/Glossary';
 import { ROLES, SHIPMENT } from '@/data/shipment';
-import { lowerFirst } from '@/lib/format';
+import { formatStamp, lowerFirst } from '@/lib/format';
 import { batonAt } from '@/lib/schedule';
 import { PERSONAS, useCollab, type PersonaId } from '@/store/collab';
 import { useSchedule, useShipment } from '@/store/shipment';
@@ -28,6 +29,21 @@ export function SignIn({ onBack }: { onBack?: () => void }) {
     const s = useShipment.getState();
     s.setView('desk');
   };
+  const holder = PERSONAS.find((p) => p.role === baton.role && p.id !== 'driver') ?? PERSONAS[0];
+  const seats = useRef<HTMLHeadingElement>(null);
+
+  // 1 to 5 take a seat straight from the keyboard.
+  const takeRef = useRef(take);
+  takeRef.current = take;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, [contenteditable="true"]')) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= PERSONAS.length) takeRef.current(PERSONAS[n - 1].id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <motion.div
@@ -61,22 +77,77 @@ export function SignIn({ onBack }: { onBack?: () => void }) {
           </div>
         </header>
 
-        <section className="mt-12 grid grid-cols-[1.15fr_1fr] items-end gap-10 max-lg:grid-cols-1 max-lg:gap-6">
-          <h1 className="plate-title text-[clamp(44px,6.2vw,92px)] text-ink">
-            One export.
-            <br />
-            Every party.
-            <br />
-            <span className="text-[var(--lever)]">One record.</span>
-          </h1>
-          <div className="max-w-[460px] pb-2 text-[15px] leading-relaxed text-[var(--color-ink-2)]">
-            The exporter, forwarder, customs broker, transporter and driver work the same shipment from their own seat. Requests, documents, milestones and payments live on
-            one record, so nobody re-types, chases, or waits for a courier.
+        <section className="mt-10 grid grid-cols-[1.1fr_1fr] items-center gap-12 max-lg:grid-cols-1 max-lg:gap-8">
+          <div>
+            <h1 className="plate-title text-[clamp(40px,5vw,72px)] text-ink">
+              One export. Every party.
+              <br />
+              <span className="text-[var(--lever)]">One record.</span>
+            </h1>
+            <p className="mt-5 max-w-[520px] text-[15.5px] leading-relaxed text-[var(--color-ink-2)]">
+              The exporter, forwarder, customs broker, transporter and driver work the same shipment from their own seat. Requests, documents, milestones and payments live on
+              one record, so nobody re-types, chases, or waits for a courier.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <button onClick={() => take('exporter', true)} className="lever-btn">
+                Start the guided path <ArrowRight size={16} />
+              </button>
+              <button onClick={() => seats.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="key-btn !h-10 !text-[13px]">
+                Pick a seat <ArrowDown size={14} />
+              </button>
+            </div>
+            <p className="mt-3 text-[12.5px] text-muted">The guided path takes one shipment through every seat in about six minutes.</p>
+          </div>
+
+          {/* The record as it stands, the same facts every seat opens to. */}
+          <div className="glass rounded-[10px] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
+                <LampDot state="green" blink /> On the record now
+              </span>
+              <span className="num text-[12px] text-muted">{SHIPMENT.id}</span>
+            </div>
+
+            <div className="mt-4 flex items-center gap-3 rounded-[8px] bg-[var(--enamel-deep)] p-3">
+              <SeatBadge id={holder.id} size={40} />
+              <div className="min-w-0 leading-tight">
+                <div className="text-[12px] text-muted">Baton with the {ROLES[baton.role].label.toLowerCase()}</div>
+                <div className="truncate text-[14.5px] font-semibold text-ink">{holder.person}</div>
+                <div className="truncate text-[12.5px] text-[var(--color-ink-2)]">{baton.task}</div>
+              </div>
+              <LampDot state="lever" blink />
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 text-[12px]">
+              <div>
+                <dt className="text-muted">Cargo</dt>
+                <dd className="mt-0.5 truncate text-[13px] font-medium text-ink" title={SHIPMENT.cargo}>
+                  {SHIPMENT.cargo}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Invoice value</dt>
+                <dd className="num mt-0.5 text-[13px] font-semibold text-ink">${SHIPMENT.invoiceValueUsd.toLocaleString('en-US')}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Box and seal</dt>
+                <dd className="num mt-0.5 text-[13px] font-medium text-ink">
+                  {SHIPMENT.container} · {SHIPMENT.seal}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">ETA {SHIPMENT.consigneeCity.split(',')[0]}</dt>
+                <dd className="num mt-0.5 text-[13px] font-semibold text-ink">{formatStamp(schedule.deliveredH, 'Europe/Berlin').slice(0, 10)}</dd>
+              </div>
+            </dl>
+            <p className="mt-4 border-t border-[var(--color-hairline)] pt-3 text-[12px] text-muted">
+              {SHIPMENT.shipper.replace(' Pvt Ltd', '')} to {SHIPMENT.consignee.replace(' GmbH', '')}. Every seat opens to these same facts and acts on its own part.
+            </p>
           </div>
         </section>
 
         {/* The live line: the same route every seat will see. */}
-        <div className="glass relative mt-10 overflow-hidden rounded-[8px] px-6 pt-4 pb-3">
+        <div className="glass relative mt-8 overflow-hidden rounded-[8px] px-6 pt-4 pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="engraved flex items-center gap-2 !text-[11px] !text-[var(--color-ink-2)]">
               <Route size={14} /> {SHIPMENT.id} · Chakan → Duisburg · live now
@@ -88,7 +159,15 @@ export function SignIn({ onBack }: { onBack?: () => void }) {
           <RoutePanel role={baton.role} compact />
         </div>
 
-        <h2 className="engraved mt-10 !text-[12px] !text-[var(--color-ink-2)]">Take a seat</h2>
+        <div className="mt-10 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 ref={seats} className="engraved scroll-mt-6 !text-[12px] !text-[var(--color-ink-2)]">
+            Take a seat
+          </h2>
+          <span className="text-[12px] text-muted">
+            Press <kbd className="num rounded-[3px] bg-[var(--enamel-deep)] px-1.5 py-0.5 text-[11px] text-[var(--color-ink-2)]">1</kbd> to{' '}
+            <kbd className="num rounded-[3px] bg-[var(--enamel-deep)] px-1.5 py-0.5 text-[11px] text-[var(--color-ink-2)]">5</kbd> to take a seat
+          </span>
+        </div>
         <ol className="mt-3 grid grid-cols-5 gap-3 max-xl:grid-cols-3 max-md:grid-cols-1">
           {PERSONAS.map((p, i) => {
             const holds = p.role === baton.role && p.id !== 'driver';
@@ -101,13 +180,16 @@ export function SignIn({ onBack }: { onBack?: () => void }) {
               >
                 <button
                   onClick={() => take(p.id)}
-                  className="glass group relative flex h-full w-full flex-col rounded-[8px] p-4 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--hud-glass-lift)]"
+                  className={`glass group relative flex h-full w-full flex-col rounded-[8px] p-4 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--hud-glass-lift)] ${holds ? 'shadow-[inset_0_0_0_1.5px_var(--lever)]' : ''}`}
                 >
                   <div className="flex items-start justify-between">
                     <SeatBadge id={p.id} size={40} />
-                    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 + 0.12 * i, duration: 0.05 }}>
-                      <LampDot state={holds ? 'lever' : 'green'} blink={holds} />
-                    </motion.span>
+                    <span className="flex items-center gap-2">
+                      <kbd className="num rounded-[3px] bg-[var(--enamel-deep)] px-1.5 py-0.5 text-[11px] text-muted">{i + 1}</kbd>
+                      <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 + 0.12 * i, duration: 0.05 }}>
+                        <LampDot state={holds ? 'lever' : 'green'} blink={holds} />
+                      </motion.span>
+                    </span>
                   </div>
                   <div className="mt-4 text-[15px] font-semibold text-ink">{p.person}</div>
                   <div className="text-[12px] text-muted">{p.title}</div>
@@ -131,15 +213,9 @@ export function SignIn({ onBack }: { onBack?: () => void }) {
           })}
         </ol>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--color-hairline)] pt-6">
-          <p className="max-w-[640px] text-[13px] text-muted">
-            Judging LogiTHON? The guided path walks one shipment through every seat in about six minutes: fix a document, prove gate-in, clear customs, request and award a
-            service, and import orders from a spreadsheet.
-          </p>
-          <button onClick={() => take('exporter', true)} className="lever-btn">
-            Start the guided path <ArrowRight size={16} />
-          </button>
-        </div>
+        <p className="mt-6 border-t border-[var(--color-hairline)] pt-5 pb-2 text-[12.5px] text-muted">
+          Companies, people and figures here are fictional demo data. Nothing is sent to a real carrier, bank or government system.
+        </p>
       </div>
     </motion.div>
   );
