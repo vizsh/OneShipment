@@ -31,6 +31,7 @@ What is built, what comes next, and why. The partner context behind "Next" is in
 | Connectors: Tally XML import | Built, real file import |
 | Connectors: VAHAN checks, e-way bill, shipping bill draft | Built, simulated or draft, labelled |
 | Connectors: Maersk sailings, booking-email reader | Built; live with server keys, labelled fallbacks without; Maersk untested with a real key |
+| Ask: shipment assistant for every seat, local model via Ollama | Built, tested; prompt-specialised model, not fine-tuned |
 | Storage | Browser only (localStorage) |
 
 ## Next: pilot-ready (about 12 weeks)

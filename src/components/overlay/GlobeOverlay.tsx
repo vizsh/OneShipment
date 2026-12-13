@@ -7,6 +7,7 @@ import { usePlaceSpecs, type LabelSpec } from '@/components/globe/placeSpecs';
 import { DIORAMAS, type DioramaLabel } from '@/components/globe/dioramaData';
 import { CountUp, RoleAvatar } from '@/components/hud/ui';
 import { AMBIENT_BY_ROUTE, FLEET } from '@/data/fleet';
+import { ProbeCard, ProbeTip } from './RouteProbeCards';
 import { WATCHLIST } from '@/data/portfolio';
 import { LIVE_VIEWS, type LiveView } from '@/data/liveViews';
 import { SITE_TWINS, SITES, type Site } from '@/data/sites';
@@ -43,7 +44,9 @@ export function GlobeOverlay() {
         <LiveTag key={v.id} view={v} />
       ))}
       <TelemetryPin />
+      <ProbeCard />
       <CorridorTooltip />
+      <ProbeTip />
     </div>
   );
 }

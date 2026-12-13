@@ -6,6 +6,7 @@ import { unlock, useNarration } from '@/autopilot/narrator';
 import { SCENARIO_BY_ID } from '@/autopilot/scenarios';
 import { useAutopilot, type Speed } from '@/autopilot/store';
 import type { Answers } from '@/autopilot/types';
+import { useAssistant } from '@/assistant/store';
 
 export const PANEL_W = 380;
 
@@ -21,6 +22,7 @@ export function bootDemo(speed?: number) {
   const base = localParse(GOLDEN_TEXT);
   s.setBrief({ text: GOLDEN_TEXT, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason: 'Demo mode uses the offline parser, so it always replays the same way', parsing: false, error: null, scenario: null, diagnosis: null, status: false });
   s.patch({ demo: true, chatOpen: true });
+  useAssistant.getState().setTab('plan');
   if (speed && SPEEDS.includes(speed as Speed)) s.setSpeed(speed as Speed);
   // Let the first frame paint before the cursor starts moving.
   setTimeout(() => startRun(), 600);
@@ -50,6 +52,7 @@ export function bootScenario(id: string, opts: { voice?: boolean; speed?: number
     s.setBrief({ text: sc.text, base, intent: applyAnswers(base, answers), answers, source: 'offline', reason, parsing: false, error: null, scenario: id, diagnosis: null, status: false });
   }
   s.patch({ demo: true, chatOpen: true });
+  useAssistant.getState().setTab('plan');
   if (opts.speed && SPEEDS.includes(opts.speed as Speed)) s.setSpeed(opts.speed as Speed);
   setTimeout(() => startRun(), 600);
   return true;

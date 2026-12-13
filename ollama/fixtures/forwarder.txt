@@ -1,0 +1,77 @@
+AS OF: Sun 13 Dec 07:20 IST
+SHIPMENT SHP-2611-0482: container OSPU 482190 8 (40' High Cube), seal ES-8842117; Machined gearbox housings & transmission shafts; HS 8708.40; 36 PLT; gross 12,850 kg; CIF Rotterdam; vessel MV Konkan Meridian 047W; truck MH12 TX 4471, driver Ramesh Patil; consignee Rhein-Ruhr Antriebstechnik GmbH, Duisburg, DE.
+SHIPPING BILL: SB 4471823
+ROUTE: Chakan (factory) → JNPT Gate 4 → MV Konkan Meridian → Rotterdam → rail to Duisburg
+POSITION: on the road to JNPT, 10% of that leg done. Lamps 6/16; last done: Truck departed Chakan; next: Gate-in · JNPT.
+BATON: Transporter (Sahyadri Roadlines) — Driving to JNPT Gate 4.
+TIMES: gate-in JNPT Sun 13 Dec 10:00; vessel cut-off Sun 13 Dec 21:20; arrive Rotterdam Thu 31 Dec 07:37; deliver Duisburg Fri 01 Jan 19:48 (on plan).
+MILESTONES (label | owner | state | time):
+- Commercial Invoice issued | Exporter | done (done) | Fri 11 Dec 09:20
+- Booking confirmed · 047W | Freight forwarder | done (done) | Fri 11 Dec 15:20
+- Stuffed & e-sealed | Exporter | done (done) | Sat 12 Dec 23:20
+- e-Way Bill generated | Transporter | done (done) | Sun 13 Dec 00:20
+- Shipping Bill filed | Customs broker | done (done) | Sun 13 Dec 01:20
+- Truck departed Chakan | Transporter | done (done) | Sun 13 Dec 07:02
+- Gate-in · JNPT | Transporter | now | Sun 13 Dec 10:00
+- Customs cleared · LEO | Customs broker | blocked | Sun 13 Dec 14:00 | Document mismatch
+- VGM submitted | Freight forwarder | pending | Sun 13 Dec 16:20
+- Loaded on vessel | Freight forwarder | pending | Sun 13 Dec 23:20
+- Vessel departed | Freight forwarder | pending | Mon 14 Dec 05:20
+- e-BL issued | Freight forwarder | blocked | Mon 14 Dec 07:20 | Document mismatch
+- LC proceeds drawn | Exporter | pending | Mon 14 Dec 11:20
+- Suez transit | Freight forwarder | pending | Tue 22 Dec 02:40
+- Arrived Rotterdam | Freight forwarder | pending | Thu 31 Dec 07:37
+- Delivered · Duisburg | Exporter | pending | Fri 01 Jan 19:48
+RISKS:
+- [high] Invoice and packing list disagree on gross weight: 12,400 kg on the invoice against 12,850 kg on the packing list (3.6%). The shipping bill cannot be filed cleanly until the invoice is amended.
+- [low] 7h 20m of slack before the vessel cut-off: Cut-off Sun 13 Dec 21:20; gate-in and LEO are planned before it.
+- [low] Ghat section ahead on the road to JNPT: A known slow or risky stretch; the box passes it between Sun 13 Dec 08:17 and Sun 13 Dec 08:38.
+- [low] Bab-el-Mandeb ahead on the sea leg: A known slow or risky stretch; the box passes it between Fri 18 Dec 10:39 and Sat 19 Dec 16:31.
+- [low] Suez queue ahead on the sea leg: A known slow or risky stretch; the box passes it between Mon 21 Dec 21:53 and Tue 22 Dec 19:26.
+DOCUMENTS this seat can open (name | ref | access | state):
+- Commercial Invoice | DPC/EXP/26-27/0482 | Prices hidden | Issued (weight disagrees with packing list)
+- Packing List | PL-0482 | Full | Issued
+- e-Bill of Lading | KMOL-047W-0482 | Full | Draft until shipped on board
+- Shipping Bill | SB 4471823 | Read only | Filed on ICEGATE
+- VGM Declaration | VGM-JNPT-WB03-7741 | Full | Due before cut-off
+- Gate Pass / EIR | PG-0482-G4 | Read only | Issued at gate-in
+- Certificate of Origin | COO-IN-EU-2611-0482 | Read only | Upload pending
+DOCUMENT CHECK: gross weight Commercial Invoice 12,400 kg, Packing List 12,850 kg, e-Bill of Lading 12,850 kg. OPEN mismatch. Amend the invoice to 12,850 kg (packing list and the JNPT weighbridge read 12,846 kg agree). Only the exporter can amend it, in Document X-Ray.
+PAYOUTS held in escrow (party | amount | released when | status):
+- Arabian Gateway (asking seat) | $2,140 | on shipped-on-board | locked
+SERVICE REQUESTS:
+- RFQ-0482-OF Ocean freight Nhava Sheva (INNSA) → Rotterdam (NLRTM) | stage Done | awarded to Arabian Gateway Logistics | asking seat's quote: won
+  · Arabian Gateway Logistics: $2,140 (≈$2,140, $-160 vs contract, 24 d transit, —, WON)
+TASKS (title | assignee | status | due):
+- Submit VGM before the vessel cutoff | Freight forwarder | acknowledged | Mon 14 Dec 13:20
+- Confirm booking for RFQ-0482-OF | Freight forwarder | done | Sun 13 Dec 06:20
+NOTICES:
+- (update, 5 h ago) Truck departed Chakan: MH12 TX 4471 left the factory at 06:10 IST. FASTag read at Talegaon toll.
+RECENT RECORD EVENTS (newest first):
+- #24 Sun 13 Dec 07:02: Truck departed Chakan. Proof: geofence exit + FASTag read. [proof: geofence exit + FASTag read · sha256 9eca08f0b4]
+- #22 Sun 13 Dec 01:20: Shipping Bill filed. Proof: ICEGATE SB number. [proof: ICEGATE SB number · sha256 ba7456e57e]
+- #21 Sun 13 Dec 00:20: e-Way Bill generated. Proof: EWB number (GSTN). [proof: EWB number (GSTN) · sha256 9c40e928e0]
+- #20 Sat 12 Dec 23:40: X-Ray: invoice gross weight 12,400 kg disagrees with the packing list 12,850 kg (3.6%). Filing held until it is fixed. [proof: X-Ray, 97% confidence · sha256 456654be91]
+- #18 Sat 12 Dec 23:20: Stuffed & e-sealed. Proof: seal number + photo. [proof: seal number + photo · sha256 4a1c3d44d3]
+- #16 Sat 12 Dec 12:20: Arabian Gateway Logistics: Acknowledged. Will file once the box gates in.
+- #13 Sat 12 Dec 07:20: Arabian Gateway Logistics: Booking 047W confirmed by the line.
+- #9 Sat 12 Dec 04:50: RFQ-0482-OF awarded to Arabian Gateway Logistics.
+- #8 Sat 12 Dec 04:20: Arabian Gateway Logistics quoted $2,140, 24 days on RFQ-0482-OF.
+- #7 Sat 12 Dec 01:20: RFQ-0482-OF raised: Ocean freight, Nhava Sheva (INNSA) → Rotterdam (NLRTM).
+PARTIES:
+- Exporter: Deccan Precision Components Pvt Ltd, Ananya Kulkarni. Owns the shipment; makes the goods, raises the invoice, presents the LC.
+- Freight forwarder: Arabian Gateway Logistics, Farhan Shaikh. Books the ship, files the VGM, issues the e-BL.
+- Customs broker: Nhava Sheva Clearing House, Priya Menon. Files the shipping bill on ICEGATE and secures the LEO.
+- Transporter: Sahyadri Roadlines, Sunil Jadhav (dispatch) · Ramesh Patil (driver). Trucks the box from Chakan to JNPT Gate 4 and proves gate-in.
+OTHER SHIPMENTS:
+- SHP-2611-0482 Chakan → Duisburg (Machined gearbox housings & transmission shafts) | lamps 6/16 | baton Transporter | delivery Fri 01 Jan 19:48
+- SHP-2611-0519 Bengaluru → Frankfurt (Insulin biosimilar vials · cold chain) | lamps 7/10 | baton Freight forwarder | delivery Sun 13 Dec 15:45
+- SHP-2611-0494 Surat → Jebel Ali (Polyester filament yarn (FDY)) | lamps 6/12 | baton Customs broker | delivery Fri 18 Dec 19:00 | ROLLED
+CO2e: 1.59 t for the whole journey.
+
+WITHHELD:
+- The invoice value and unit prices (only the exporter and the customs broker see them).
+- Other parties' payouts and the exporter's LC proceeds (each partner sees only its own fee).
+- Other providers' quotes and who else was invited (a provider sees only its own quote).
+- The e-Way Bill (Domestic GST movement document. Not needed past the port gate).
+- The exporter’s registrations, orders and programme figures.

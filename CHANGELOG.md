@@ -4,6 +4,55 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Outside view: interacting with the routes
+- **Route probe:**
+  - pointing at any live route shows a ring and beam on the globe, with a read-out of the leg, when the box passes that spot and how far along it is;
+  - clicking pins the point, with a card showing the time and day or night there, distance from origin and to go, CO₂e so far, and a strip placing the point against where the box is now;
+  - the card's actions: fly here, set the clock to then, ride from here, and street level when a live view is nearby.
+- **Ride the route:**
+  - the camera flies the whole journey behind the box, low over roads and higher at sea, and the clock moves with it, so the box rides along;
+  - a deck shows one chapter per leg; click or drag it to jump, use Space and the arrows, or pick 1×, 2× or 4×;
+  - grabbing the camera pauses the ride;
+  - on arrival it offers the container twin or street level.
+- **The box's ways in:** clicking the box opens inside the container, ride with the truck, chase it, or ride from here.
+- **Iris transition:** going down to a street-level view, the camera falls onto the place and an iris closes over the globe before the 3D scene opens.
+
+### Partner directory, Money and the delay board
+- **Partner directory, forwarder marketplace:**
+  - a radar compares the bids on price, transit, on time, customs, demurrage and carbon;
+  - a price-against-transit chart marks the trade-off frontier and the contract rate;
+  - a ranked board shows what each score is made of, with an expandable breakdown, terms and the assign action;
+  - a weight-mix bar shows the share each priority carries;
+  - all three share one highlighted bid.
+- **Partner directory, other tabs:** a provider field places every match by first-reply time and on-time record, sized by rating; click one to select it. Cards gain an on-time meter.
+- **Money:**
+  - a cost waterfall shows how the selected shipment's cost builds up, in rupees or as a share of value, against the book's median;
+  - a log-scale cost map places every shipment by cost share and cost per kilo.
+- **Command center:** the 3D delay bars are replaced by a risk horizon:
+  - shipments by state per day, stacked, over a lane-by-day matrix;
+  - one day cursor (drag, click, arrow keys or play) re-ranks the board and updates the high-risk count.
+- `d3-shape` and `d3-scale` added for curves and scales.
+
+### Ask: a shipment assistant for every seat
+The Autopilot panel gains an **Ask** tab. Anyone in any seat can ask about the shipment in their own words and gets an answer limited to what that seat may see. See [docs/assistant.md](docs/assistant.md).
+
+- **Scope first:** each seat's facts are cut down before anything answers. The broker sees the invoice value; forwarders see only their own quote; the driver sees no money at all.
+- **Understanding:**
+  - typos, shorthand (CHA, e-BL, cut-off) and mixed Hindi-English;
+  - 21 intents, joined questions and follow-ups ("and the broker?", "why?");
+  - yes/no and negated questions answered in their own polarity.
+- **Answers:** a rule engine draws checked figures at once:
+  - stat tiles, tables, the 16 lamps, the baton relay;
+  - a Gantt of the legs, bar charts, timelines, the document comparison, glossary cards.
+- **Local model:** `llama3.1:8b` in Ollama writes the prose, streamed, on this computer.
+  - `npm run assistant:train` builds `oneshipment-assistant` from rules and 12 worked examples. This is prompt specialisation, not weight fine-tuning.
+  - `npm run assistant:eval` scores it on 12 held-out questions: 12/12, with no leaked or invented figures.
+- **Guards:**
+  - secrets are masked in every answer;
+  - any money figure the model writes that is not on the seat's record is struck out.
+- **Conversations:** one conversation per seat, kept for the browser tab.
+- 27 new tests (243 total).
+
 ### Brought up to the project document
 Each feature in the team's project document was checked against the build, and the gaps were closed. [docs/DOC-PARITY.md](docs/DOC-PARITY.md) maps each feature to its code.
 

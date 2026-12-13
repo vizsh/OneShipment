@@ -5,9 +5,13 @@ import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 
 import { FLEET, type Zone } from '@/data/fleet';
 import { latLonToVector3 } from '@/lib/geo';
+import { rideAt, ridePlan, type RidePlan } from '@/lib/journey';
+import { BASE_ALT, getRoute, vectorAt } from '@/lib/route';
+import { timeAtFraction, type Schedule } from '@/lib/schedule';
 import { useShipment } from '@/store/shipment';
 import { useCameraMode } from './cameraMode';
 import { frame } from './frame';
+import { ride, RIDE_SECONDS, rig, useRide } from './interact';
 
 const { ACTION } = CameraControlsImpl;
 
@@ -25,8 +29,44 @@ const tmpTarget = new Vector3();
 const tmpPos = new Vector3();
 const tmpTurn = new Quaternion();
 
+/**
+ * The route ride's camera height above the route, by mode, in globe radii: low enough on
+ * a road to read the country it crosses, high enough at sea to see the coast ahead.
+ */
+const RIDE_ALT = { road: 0.016, rail: 0.022, sea: 0.12, air: 0.16 } as const;
+const RIDE_TILT = (54 * Math.PI) / 180;
+const plans = new WeakMap<Schedule, RidePlan>();
+const planOf = (s: Schedule) => {
+  let p = plans.get(s);
+  if (!p) {
+    p = ridePlan(s);
+    plans.set(s, p);
+  }
+  return p;
+};
+const rp = new Vector3();
+const ra = new Vector3();
+const rb = new Vector3();
+const rn = new Vector3();
+const rt = new Vector3();
+const goalPos = new Vector3();
+const goalTarget = new Vector3();
+
+/** Moves `cur` toward `goal` by `k`, turning about the planet's centre so it never cuts through it. */
+function swing(cur: Vector3, goal: Vector3, k: number) {
+  const r = cur.length() + (goal.length() - cur.length()) * k;
+  const a = cur.clone().normalize();
+  const b = goal.clone().normalize();
+  const om = a.angleTo(b);
+  if (om > 1e-6) {
+    const s = Math.sin(om);
+    a.multiplyScalar(Math.sin((1 - k) * om) / s).addScaledVector(b, Math.sin(k * om) / s);
+  }
+  cur.copy(a.normalize().multiplyScalar(r));
+}
+
 /** Where the camera hangs relative to a surface point: `dist` out, `tilt` degrees off vertical, to the south. */
-function hang(target: Vector3, dist: number, tiltDeg: number): Vector3 {
+export function hang(target: Vector3, dist: number, tiltDeg: number): Vector3 {
   const n = target.clone().normalize();
   const north = new Vector3(0, 1, 0).sub(n.clone().multiplyScalar(n.y)).normalize();
   const t = (tiltDeg * Math.PI) / 180;
@@ -137,6 +177,43 @@ export function CameraRig() {
     idle.current = { since: performance.now(), sway: 0, active: !surface };
   };
 
+  // A dive from the HUD falls through the same flight.
+  useEffect(() => {
+    rig.fly = fly;
+    return () => {
+      rig.fly = null;
+    };
+  });
+
+  // The route ride: free the camera while it runs; give the clock back to LIVE when it ends.
+  const rideOn = useRide((s) => s.active);
+  const rideCam = useRef({ pos: new Vector3(), target: new Vector3(), alt: 0.1, init: false, lastSync: 0 });
+  const wasRiding = useRef(false);
+  useEffect(() => {
+    const c = controlsRef.current;
+    if (!c) return;
+    if (rideOn) {
+      flight.current = null;
+      following.current = false;
+      idle.current.active = false;
+      rideCam.current.init = false;
+      c.minDistance = 0.004;
+      c.maxDistance = 12;
+      c.minPolarAngle = 0;
+      c.maxPolarAngle = Math.PI;
+      c.minAzimuthAngle = -Infinity;
+      c.maxAzimuthAngle = Infinity;
+    } else if (wasRiding.current) {
+      useShipment.getState().scrub(null);
+      settle(c.getTarget(new Vector3()).lengthSq() > 0.25);
+    }
+    wasRiding.current = rideOn;
+  }, [rideOn]);
+  // Another shipment ends the ride.
+  useEffect(() => {
+    if (useRide.getState().active) useRide.getState().stop();
+  }, [selected]);
+
   // Input bindings: rotate and dolly only. Truck would drag the orbit centre off the
   // globe and there is no good way back from that.
   useLayoutEffect(() => {
@@ -153,6 +230,9 @@ export function CameraRig() {
     c.setLookAt(intro.pos.x, intro.pos.y, intro.pos.z, 0, 0, 0, false);
 
     const cancel = () => {
+      // Grabbing the camera mid-ride pauses the ride and hands the camera over.
+      const R = useRide.getState();
+      if (R.active && !R.free) R.pause(true);
       if (flight.current && !flight.current.onDone) {
         flight.current = null;
         settle(c.getTarget(new Vector3()).lengthSq() > 0.25);
@@ -178,6 +258,7 @@ export function CameraRig() {
   // The watch panel's camera buttons.
   useEffect(() => {
     if (modeNonce === 0 || useShipment.getState().twin !== 'closed') return;
+    if (useRide.getState().active) useRide.getState().stop();
     const { mode, at } = useCameraMode.getState();
     following.current = false;
     if (mode === 'corridor') {
@@ -250,6 +331,67 @@ export function CameraRig() {
         flight.current = null;
         settle(f.surface);
         f.onDone?.();
+      }
+      return;
+    }
+
+    // The route ride: hang behind and above the route, look a little ahead, and let the
+    // shipment's own clock follow, so the box rides with the camera.
+    const R = useRide.getState();
+    if (R.active) {
+      const st = useShipment.getState();
+      const track = frame.tracks[st.selected];
+      if (!track) return;
+      const sched = track.schedule;
+      const plan = planOf(sched);
+      const step = Math.min(dt, 0.1);
+      if (R.playing && !R.free) {
+        if (ride.hold > 0) ride.hold -= step;
+        else ride.u = Math.min(1, ride.u + (step * R.speed) / RIDE_SECONDS);
+      }
+      const at = rideAt(plan, ride.u);
+      const leg = sched.legs[at.legIndex];
+      const g = getRoute(leg.routeId);
+      const ground = leg.mode === 'road' || leg.mode === 'rail';
+      const scale = ground ? (1 + frame.groundLift) / (1 + BASE_ALT[leg.mode]) : 1;
+      const dF = Math.min(0.05, Math.max(0.0015, 60 / Math.max(1, g.km)));
+      vectorAt(g, at.f, rp).multiplyScalar(scale);
+      vectorAt(g, Math.min(1, at.f + dF), ra).multiplyScalar(scale);
+      vectorAt(g, Math.max(0, at.f - dF), rb).multiplyScalar(scale);
+      rn.copy(rp).normalize();
+      rt.copy(ra).sub(rb);
+      rt.addScaledVector(rn, -rt.dot(rn));
+      if (rt.lengthSq() < 1e-12) rt.set(0, 1, 0).addScaledVector(rn, -rn.y);
+      rt.normalize();
+
+      const rc = rideCam.current;
+      if (!rc.init) {
+        c.getPosition(rc.pos);
+        c.getTarget(rc.target);
+        rc.alt = RIDE_ALT[leg.mode];
+        rc.init = true;
+      }
+      rc.alt += (RIDE_ALT[leg.mode] - rc.alt) * (1 - Math.exp(-step * 1.1));
+      goalPos.copy(rp).addScaledVector(rn, rc.alt * Math.cos(RIDE_TILT)).addScaledVector(rt, -rc.alt * Math.sin(RIDE_TILT));
+      goalTarget.copy(rp).addScaledVector(rt, rc.alt * 0.4);
+
+      if (!R.free) {
+        const k = 1 - Math.exp(-step * (st.motionPaused ? 12 : 2.6));
+        swing(rc.pos, goalPos, k);
+        rc.target.lerp(goalTarget, k);
+        c.setLookAt(rc.pos.x, rc.pos.y, rc.pos.z, rc.target.x, rc.target.y, rc.target.z, false);
+      } else {
+        // Handed over: pick up from wherever the user leaves the camera.
+        c.getPosition(rc.pos);
+        c.getTarget(rc.target);
+      }
+
+      const now = performance.now();
+      const ended = ride.u >= 1 && R.playing;
+      if (now - rc.lastSync > 110 || ended) {
+        rc.lastSync = now;
+        R.sync(ride.u, R.playing && ride.u < 1);
+        st.scrub(timeAtFraction(leg.segs, at.f));
       }
       return;
     }

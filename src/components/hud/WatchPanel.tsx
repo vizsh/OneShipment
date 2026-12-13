@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Globe2, Map as MapIcon, Moon, Navigation, Sun, Waves, Wind } from 'lucide-react';
+import { ChevronDown, Globe2, Map as MapIcon, Moon, Navigation, Play, Sun, Waves, Wind } from 'lucide-react';
 import clsx from 'clsx';
 
 import { useCameraMode, type CameraMode } from '@/components/globe/cameraMode';
+import { setProbePinned, useRide } from '@/components/globe/interact';
 import { BAR_H, GAP, useHudLayout } from '@/components/shell/hudLayout';
 import { crossings, motionAt, skyAt } from '@/lib/conditions';
 import { formatDuration, formatLatLonShort, formatStamp, hourToDate } from '@/lib/format';
@@ -42,6 +43,8 @@ export function WatchPanel() {
   const mode = useCameraMode((s) => s.mode);
   const setMode = useCameraMode((s) => s.set);
   const [open, setOpen] = useState(true);
+  const riding = useRide((s) => s.active);
+  const startRide = useRide((s) => s.start);
   const [picked, setPicked] = useState<string | null>(null);
   const list = useMemo(() => crossings(schedule, disruption?.kind === 'red_sea'), [schedule, disruption]);
   // Two decimals of an hour is finer than anything shown; it keeps the sky maths off most frames.
@@ -64,10 +67,25 @@ export function WatchPanel() {
     >
       <div className="flex p-1" role="radiogroup" aria-label="Camera">
         {VIEWS.map((v) => (
-          <button key={v.id} role="radio" aria-checked={mode === v.id} onClick={() => setMode(v.id)} className={clsx('flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[12px] font-semibold transition-colors', mode === v.id ? 'bg-white text-[#0b1220]' : 'text-muted hover:text-ink')}>
+          <button key={v.id} role="radio" aria-checked={!riding && mode === v.id} onClick={() => setMode(v.id)} className={clsx('flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[12px] font-semibold transition-colors', !riding && mode === v.id ? 'bg-white text-[#0b1220]' : 'text-muted hover:text-ink')}>
             <v.icon size={14} /> {v.label}
           </button>
         ))}
+      </div>
+      <div className="px-1 pb-1">
+        <button
+          onClick={() => {
+            setProbePinned(null);
+            startRide(0);
+          }}
+          aria-pressed={riding}
+          className={clsx('flex h-9 w-full items-center justify-between rounded-[7px] px-3 text-[12px] font-semibold transition-colors', riding ? 'bg-white text-[#0b1220]' : 'hud-raised hud-hover text-ink')}
+        >
+          <span className="flex items-center gap-1.5">
+            <Play size={13} /> {riding ? 'Riding the route' : 'Ride the route'}
+          </span>
+          <span className={clsx('text-[11px] font-medium', riding ? 'text-[#0b1220]/60' : 'text-muted')}>origin to door</span>
+        </button>
       </div>
 
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex items-center justify-between px-3.5 pt-2 pb-2 text-left">

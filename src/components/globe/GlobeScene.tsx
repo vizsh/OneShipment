@@ -20,6 +20,7 @@ import { PlaceLabels } from './PlaceLabels';
 import { PortDioramas } from './PortDioramas';
 import { VectorLines } from './VectorLines';
 import { RoutePicker } from './RoutePicker';
+import { RouteProbe } from './RouteProbe';
 import { ShipmentMarkers } from './ShipmentMarkers';
 import { SiteAnchors } from './SiteAnchors';
 import { LiveAnchors } from './LiveAnchors';
@@ -115,6 +116,7 @@ function GlobeStage({ running }: { running: boolean }) {
         {SITE_TWINS && <SiteAnchors />}
         <LiveAnchors />
         <ShipmentMarkers />
+        <RouteProbe />
         {/* Last, so it projects labels after everything has moved this frame. */}
         <AnchorProjector />
       </Suspense>

@@ -115,6 +115,7 @@ Four more pure modules build on it:
 | --- | --- | --- |
 | `lib/clearance.ts` | Five compliance gates, each with requirements in the state done, open, blocked or later | Documents, Compliance tab |
 | `lib/timeAxis.ts` | A time axis pinned to the stations on the scale model, so the scrubber handle sits under the box | Route panel |
+| `lib/journey.ts` | A point on a shipment's journey (leg, km, when the box passes, CO₂e so far) and the route ride's pacing, which gives every leg screen time however short | Route probe, route ride |
 | `lib/conditions.ts` | When the box reaches each stretch of water, speed and course, sunrise and sunset. Wind, swell and queues are seeded and synthetic | Outside view watch panel |
 | `lib/money.ts` | Formatting, conversion and parsing for INR, USD, EUR and GBP at fixed demo rates | Every page that shows an amount |
 
@@ -172,7 +173,7 @@ Persistence is `zustand/persist` on localStorage under `one-shipment.collab.v1`.
 
 It also holds a 14-day risk outlook. Figures missing from the source records are derived deterministically from the id (mulberry32), so the board is stable across reloads.
 
-- **LaneTerrain** (R3F): the delay board, 196 bars that move to their height. It shows delay risk or likely cost, in relief or from above. Hover, click and orbit work on it.
+- **RiskHorizon** (SVG, d3-shape): the delay board. A stacked chart of shipments on plan, on watch and at risk per day sits over a lane-by-day matrix; one day cursor (drag, click, arrow keys or play) runs through both and re-ranks the list beside it. It shows delay risk or likely cost. It replaced a 3D bar board that hid rows behind rows.
 - **ParallelCoords** (SVG): pointer-captured brushing on each axis. Brushes combine with AND.
 - **MoneySankey** (SVG): payouts on the shared shipment. Band width follows value on a log scale; colour is escrow state.
 - **Scorecard** (SVG): forwarders compared one measure at a time, each on its own scale, where right is always better.
@@ -185,7 +186,7 @@ Selection and brushes are lifted into `CommandPage`, so every chart responds to 
 | --- | --- | --- |
 | Scale model | `components/stage/*` | The route from Chakan to Duisburg as one baseboard. `models.ts` builds each vehicle, crane and building from real parts with `kit.ts`, merged by finish so each draws in a few calls. `layout.ts` maps the schedule to positions. `RouteWorld` is the scene; `RouteStage` adds cameras and labels for the route panel; `MiniStage` is the small version in Messages. |
 | Landing run | `components/landing/RunScene.tsx` | The same `RouteWorld`, lit for night, in one sticky canvas. Scroll progress moves the box, and a director blends between one camera shot per chapter, with separate shots for tall screens. Ambient occlusion, bloom, antialiasing and vignette. Rendering stops when the section is off screen. |
-| Delay board | `components/command/LaneTerrain.tsx` | Instanced bars coloured by risk, OrbitControls without wheel zoom so the page still scrolls. |
+| Delay board | `components/command/RiskHorizon.tsx` | Flat SVG: stacked bands plus a day × lane matrix with a shared cursor, keyboard and play. |
 | Globe | `components/globe/*` | Photoreal NASA imagery with corridor, chase and overhead cameras (`cameraMode.ts`). Never unmounted; its frameloop pauses when not visible. |
 | Live views | `components/live/*` | Street-level port and highway scenes, instanced vehicles and containers. |
 
@@ -194,6 +195,8 @@ Scenes that can be still render on demand, and pixel density is capped, so integ
 ## Server
 
 `server/parseRequirement.ts` runs as Vite middleware in development. It sends free text to Claude (`claude-opus-5-5`) and asks for zod-validated structured output. On missing credentials or any failure it returns a typed error, and the client falls back to `autopilot/localParser.ts`. The browser never sees a key.
+
+`server/assistant.ts` adds the Ask routes (`/api/assistant/health`, `/warm` and the streaming `/api/assistant`). It talks only to a local Ollama server and receives only the asking seat's facts, already cut down in the browser by `src/assistant/knowledge.ts`. See [assistant.md](assistant.md).
 
 ## Security and safety rules
 

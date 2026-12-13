@@ -1,0 +1,70 @@
+AS OF: Sun 13 Dec 07:20 IST
+SHIPMENT SHP-2611-0482: container OSPU 482190 8 (40' High Cube), seal ES-8842117; Machined gearbox housings & transmission shafts; HS 8708.40; 36 PLT; gross 12,850 kg; CIF Rotterdam; vessel MV Konkan Meridian 047W; truck MH12 TX 4471, driver Ramesh Patil; consignee Rhein-Ruhr Antriebstechnik GmbH, Duisburg, DE.
+E-WAY BILL: EWB 3718 4462 0915
+ROUTE: Chakan (factory) → JNPT Gate 4 → MV Konkan Meridian → Rotterdam → rail to Duisburg
+POSITION: on the road to JNPT, 10% of that leg done. Lamps 6/16; last done: Truck departed Chakan; next: Gate-in · JNPT.
+BATON: Transporter (Sahyadri Roadlines) — Driving to JNPT Gate 4. That is the asking seat.
+TIMES: gate-in JNPT Sun 13 Dec 10:00; vessel cut-off Sun 13 Dec 21:20; arrive Rotterdam Thu 31 Dec 07:37; deliver Duisburg Fri 01 Jan 19:48 (on plan).
+MILESTONES (label | owner | state | time):
+- Commercial Invoice issued | Exporter | done (done) | Fri 11 Dec 09:20
+- Booking confirmed · 047W | Freight forwarder | done (done) | Fri 11 Dec 15:20
+- Stuffed & e-sealed | Exporter | done (done) | Sat 12 Dec 23:20
+- e-Way Bill generated | Transporter | done (done) | Sun 13 Dec 00:20
+- Shipping Bill filed | Customs broker | done (done) | Sun 13 Dec 01:20
+- Truck departed Chakan | Transporter | done (done) | Sun 13 Dec 07:02
+- Gate-in · JNPT | Transporter | now | Sun 13 Dec 10:00
+- Customs cleared · LEO | Customs broker | blocked | Sun 13 Dec 14:00 | Document mismatch
+- VGM submitted | Freight forwarder | pending | Sun 13 Dec 16:20
+- Loaded on vessel | Freight forwarder | pending | Sun 13 Dec 23:20
+- Vessel departed | Freight forwarder | pending | Mon 14 Dec 05:20
+- e-BL issued | Freight forwarder | blocked | Mon 14 Dec 07:20 | Document mismatch
+- LC proceeds drawn | Exporter | pending | Mon 14 Dec 11:20
+- Suez transit | Freight forwarder | pending | Tue 22 Dec 02:40
+- Arrived Rotterdam | Freight forwarder | pending | Thu 31 Dec 07:37
+- Delivered · Duisburg | Exporter | pending | Fri 01 Jan 19:48
+RISKS:
+- [high] Invoice and packing list disagree on gross weight: 12,400 kg on the invoice against 12,850 kg on the packing list (3.6%). The shipping bill cannot be filed cleanly until the invoice is amended.
+- [low] 7h 20m of slack before the vessel cut-off: Cut-off Sun 13 Dec 21:20; gate-in and LEO are planned before it.
+- [low] Ghat section ahead on the road to JNPT: A known slow or risky stretch; the box passes it between Sun 13 Dec 08:17 and Sun 13 Dec 08:38.
+- [low] Bab-el-Mandeb ahead on the sea leg: A known slow or risky stretch; the box passes it between Fri 18 Dec 10:39 and Sat 19 Dec 16:31.
+- [low] Suez queue ahead on the sea leg: A known slow or risky stretch; the box passes it between Mon 21 Dec 21:53 and Tue 22 Dec 19:26.
+DOCUMENTS this seat can open (name | ref | access | state):
+- Packing List | PL-0482 | Full | Issued
+- e-Way Bill | EWB 3718 4462 0915 | Full | Valid
+- VGM Declaration | VGM-JNPT-WB03-7741 | Read only | Due before cut-off
+- Gate Pass / EIR | PG-0482-G4 | Full | Issued at gate-in
+DOCUMENT CHECK: gross weight Packing List 12,850 kg. OPEN mismatch. Amend the invoice to 12,850 kg (packing list and the JNPT weighbridge read 12,846 kg agree). Only the exporter can amend it, in Document X-Ray.
+PAYOUTS held in escrow (party | amount | released when | status):
+- Sahyadri Roadlines (asking seat) | ₹18,500 | on gate-in | locked
+TASKS (title | assignee | status | due):
+- Generate the e-Way bill for MH12 TX 4471 | Transporter | done | Sat 12 Dec 09:20
+NOTICES:
+- (update, 5 h ago) Truck departed Chakan: MH12 TX 4471 left the factory at 06:10 IST. FASTag read at Talegaon toll.
+RECENT RECORD EVENTS (newest first):
+- #24 Sun 13 Dec 07:02: Truck departed Chakan. Proof: geofence exit + FASTag read. [proof: geofence exit + FASTag read · sha256 9eca08f0b4]
+- #22 Sun 13 Dec 01:20: Shipping Bill filed. Proof: ICEGATE SB number. [proof: ICEGATE SB number · sha256 ba7456e57e]
+- #21 Sun 13 Dec 00:20: e-Way Bill generated. Proof: EWB number (GSTN). [proof: EWB number (GSTN) · sha256 9c40e928e0]
+- #20 Sat 12 Dec 23:40: X-Ray: invoice gross weight 12,400 kg disagrees with the packing list 12,850 kg (3.6%). Filing held until it is fixed. [proof: X-Ray, 97% confidence · sha256 456654be91]
+- #18 Sat 12 Dec 23:20: Stuffed & e-sealed. Proof: seal number + photo. [proof: seal number + photo · sha256 4a1c3d44d3]
+- #14 Sat 12 Dec 08:20: Sahyadri Roadlines: EWB generated, valid 3 days.
+- #11 Sat 12 Dec 05:20: Task for Transporter: Generate the e-Way bill for MH12 TX 4471.
+- #3 Fri 11 Dec 15:21: ₹18,500 held for Sahyadri Roadlines, to be released on gate-in.
+- #2 Fri 11 Dec 15:20: Booking confirmed · 047W. Proof: line booking confirmation. [proof: line booking confirmation · sha256 ec37869675]
+- #1 Fri 11 Dec 09:20: Commercial Invoice issued. Proof: Tally sales invoice. [proof: Tally sales invoice · sha256 ad99b0f2fa]
+PARTIES:
+- Exporter: Deccan Precision Components Pvt Ltd, Ananya Kulkarni. Owns the shipment; makes the goods, raises the invoice, presents the LC.
+- Freight forwarder: Arabian Gateway Logistics, Farhan Shaikh. Books the ship, files the VGM, issues the e-BL.
+- Customs broker: Nhava Sheva Clearing House, Priya Menon. Files the shipping bill on ICEGATE and secures the LEO.
+- Transporter: Sahyadri Roadlines, Sunil Jadhav (dispatch) · Ramesh Patil (driver). Trucks the box from Chakan to JNPT Gate 4 and proves gate-in.
+CO2e: 1.59 t for the whole journey.
+
+WITHHELD:
+- The invoice value and unit prices (only the exporter and the customs broker see them).
+- Other parties' payouts and the exporter's LC proceeds (each partner sees only its own fee).
+- Other providers' quotes and who else was invited (a provider sees only its own quote).
+- The Commercial Invoice (Commercial pricing is restricted to the Exporter and Customs Broker).
+- The e-Bill of Lading (Title document. The Transporter never holds the e-BL).
+- The Shipping Bill (Customs declaration, filed by the CHA on ICEGATE).
+- The Certificate of Origin (Origin and preference evidence for the buyer and customs).
+- Other shipments in the exporter’s book.
+- The exporter’s registrations, orders and programme figures.

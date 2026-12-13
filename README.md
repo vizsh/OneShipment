@@ -12,7 +12,7 @@ The shared workspace where an Indian exporter, their freight forwarder, customs 
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1c2321?logo=typescript&logoColor=3178C6)
 ![Three.js](https://img.shields.io/badge/WebGL-three.js%20%2B%20R3F-1c2321?logo=threedotjs&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7-1c2321?logo=vite&logoColor=FFD62E)
-![Tests](https://img.shields.io/badge/tests-216%20passing-2FA866)
+![Tests](https://img.shields.io/badge/tests-243%20passing-2FA866)
 ![PS1](https://img.shields.io/badge/LogiTHON%202026-Problem%20statement%201-2747B8)
 
 [**Explainer: who it is for and why**](docs/one-shipment-explainer.html) · [**Partner strategy: Softlink Global and MSSIDC**](docs/strategy/README.md) · [All docs](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [PS1 coverage](docs/PS1-COVERAGE.md) · [Seats and flows](docs/PERSONAS.md) · [Glossary](docs/DOMAIN.md) · [Demo script](docs/DEMO-SCRIPT.md) · [Design system](DESIGN.md)
@@ -97,7 +97,7 @@ One Shipment is a **bridge, not a broker**. It moves no cargo and takes no cut o
 | **Seat sign-in and guided path** | Five personas. The judges' guided path walks seven real steps across every seat, and each step ticks off only when the record shows it happened. |
 | **Route panel (home for each seat)** | A lit 3D scale model of the whole corridor: factory, two ports with cranes, ship, train and trucks, all placed by the schedule engine. Pick a station, follow the box, scrub through time or run the journey. A lamp for each milestone: green done, blue yours, white next, amber risk, red blocked. "Your lever" holds the seat's next action. Without WebGL it falls back to a flat route strip. |
 | **Seat workbenches** | Each partner runs its own book, not just the shared shipment. The forwarder has **Bookings**: sailings, TEU allocation, cut-offs, VGM and B/L. The broker has **Filings**: shipping bills, ICEGATE log, queries, examination, LEO and incentives. The transporter has **Fleet & trips**: trucks, document expiry, FASTag, e-Way bills and dispatch. The exporter has **Orders & LCs**: letters of credit and every partner's stage. The navigation is gated by seat, and actions on the shared line drive the real milestones. See [seats](docs/PERSONAS.md). |
-| **Command center** | A 3D **delay board** (14 shipments × 14 days) that switches between delay risk and likely cost, and between relief and a view from above. Below it, **linked curves** across six measures that filter by dragging, **money waiting on proof**, and three forwarders compared measure by measure. All views share one selection. |
+| **Command center** | A **risk horizon** (14 shipments × 14 days): shipments by state per day stacked over a lane-by-day matrix, with a day cursor you drag or play that re-ranks the board, in delay risk or likely cost. Below it, **linked curves** across six measures that filter by dragging, **money waiting on proof**, and three forwarders compared measure by measure. All views share one selection. |
 | **Shipments** | Every shipment on one time board, problems first, with filters, search and a detail panel showing each leg. |
 | **Requests and tasks** | Exporters ask verified providers for a service. Partner seats answer from their own inbox (quote, decline, question). The bid room scores answers by price, transit and on-time record, weighted by what matters on that job. An award opens a task on a five-stage drag-and-drop board with a 48-hour deadline line. |
 | **Documents** | Invoice, packing list and bill of lading drawn as papers and compared field by field, with the reason for each mismatch. Access is set seat by seat, with prices hidden where a seat should not see them. SHA-256 fingerprints, uploads and an access log. |
@@ -107,7 +107,8 @@ One Shipment is a **bridge, not a broker**. It moves no cargo and takes no cut o
 | **Connections** | A switchboard showing which source supplies which fact on the shared record: Tally Prime, SAP Business One, Zoho Books, Odoo, carrier track and trace, spreadsheet upload and five ULIP feeds (Logi-Sys from Softlink Global is listed as designed, not built). CSV/TSV import with column mapping turns an order into a freight request. The carbon planner prices greener legs and fills in the CBAM statement. |
 | **Notifications** | A bell for each seat: exceptions, reminders, requests and updates, with read state. |
 | **Partner directory** | 45 fictional providers with verified-credential badges (GSTIN, IEC, CHA licence, AEO, EORI) and match scores. |
-| **Outside view** | The photoreal NASA-imagery globe with every corridor and three cameras (corridor, chase, overhead). A watch panel gives speed, local time at the box and the waters ahead with arrival times and synthetic conditions. Street-level 3D live views of six ports and two highways. |
+| **Outside view** | The photoreal NASA-imagery globe with every corridor and three cameras (corridor, chase, overhead). Point at any live route for when the box passes that spot; click to pin it and fly there, set the clock to then, or ride from there. **Ride the route** flies the camera along the whole journey, origin to door, with the clock and the box moving with it. Click the box for its ways in: inside the container, or down to street level through an iris transition. A watch panel gives speed, local time at the box and the waters ahead. Street-level 3D live views of six ports and two highways. |
+| **Ask (shipment assistant)** | The first tab of the Autopilot panel, for every seat. Ask in your own words, twisted, joined, misspelt or as a follow-up, and get an answer limited to what your seat may see. Checked figures, tables and diagrams come from a rule engine at once. A local model (Ollama, on this computer) writes the prose above them, streamed, and a guard strikes any figure not on your record. See [the assistant doc](docs/assistant.md). |
 | **Shipment Autopilot** | Free text → parse (Claude, server-side) → plan → 27 compliance rules → provider matching → drafted requests. A ghost cursor drives the real UI, and nothing is sent without an approval. Four prepared scenarios are told as a story in captions and an optional voice, an expert read gives route, days, cost and risks for any brief, and a problem in plain words ("our truck broke down…") gets a diagnosis and a recovery plan it can run. See [the Autopilot doc](docs/autopilot.md#prepared-scenarios). |
 | **Partner portals in the replay** | After each approved send, the replay cuts to the partner's own (fictional, labelled) system: **Kathiawar Haul · Dispatch Desk** with a lorry-receipt draft per truck and an LR number range; **Arvind Clearing House · Clearance Desk** with the shipping bill draft (port `INNSA1`, items, licences, JSON as received); **Orion Line · Booking Portal** with DCSA Track & Trace events and `22G1` containers. A skipped gate opens no portal. |
 | **Connectors to outside systems** | **Tally** sales-voucher XML import (UTF-16/UTF-8, foreign currency), real and in the browser. **ULIP VAHAN** truck checks and a **GST e-way bill** draft (Part A from the invoice, Part B at dispatch, 1 day per 200 km), simulated and labelled. **Shipping bill** drafted for the broker to file. **Maersk sailings** from `/api/maersk/sailings` with a server-held key, else labelled sample vessels. **Carrier booking email** read by Claude on the server, else an offline reader. The summary lists each with a badge saying how real it is. See [the Autopilot doc](docs/autopilot.md#connectors-outside-systems-in-the-replay). |
@@ -273,8 +274,9 @@ npm run dev            # http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `npm run build` | Typecheck, then production build to `dist/` |
-| `npm test` | 216 Vitest tests: shared record and hash chain, request lifecycle, validators, alerts, driver geofence, readiness, outcomes, schedule engine, autopilot (scenarios, expert read, diagnosis), glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
+| `npm test` | 243 Vitest tests: the Ask assistant (reading questions, answers per seat, scope leaks, figure guard), shared record and hash chain, request lifecycle, validators, alerts, driver geofence, readiness, outcomes, schedule engine, autopilot (scenarios, expert read, diagnosis), glossary, partner portals, connectors, server routes, routes, finance, currency, conditions, start page |
 | `npm run lint` | ESLint, including the rule that keeps the Anthropic SDK out of the browser |
+| `npm run assistant:train` / `assistant:eval` | Build the local `oneshipment-assistant` model in Ollama from `ollama/dataset.jsonl`, then score it on held-out questions per seat ([details](docs/assistant.md#the-local-model)) |
 | `npm run smoke:autopilot` | Playwright smoke run (needs `playwright` and Chromium): all six gates, the three partner portals, Tally import, sailings, truck checks and email; then a run that skips the transporter gate and must open no road portal or truck checks |
 
 No key is needed: every connector has a labelled fallback, so the demo always works. To turn on the live paths, give the **dev server** these, exported in your shell or in a `.env` file (copy [`.env.example`](.env.example); `.env` is gitignored):
@@ -282,6 +284,7 @@ No key is needed: every connector has a labelled fallback, so the demo always wo
 | Name | Turns on |
 | --- | --- |
 | `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`, or `ant auth login`) | Claude parsing of the brief (`/api/parse-requirement`) and of the carrier's booking email (`/api/extract-booking`) |
+| `OLLAMA_HOST`, `OLLAMA_MODEL` | Where the local model runs and which one to use for Ask. No key; nothing leaves the computer |
 | `MAERSK_CONSUMER_KEY`, optional `MAERSK_SCHEDULES_URL` | Live sailings (`/api/maersk/sailings`). Not yet tested against the live API; Maersk's licence forbids reselling or sharing the data |
 
 Keys are read only by `server/`; none has a `VITE_` prefix, so none reaches the browser.
@@ -296,21 +299,24 @@ src/
   components/
     landing/              Landing (the run), RunScene (WebGL), Sections (everything below the run)
     stage/                the 3D scale model: models, layout, RouteWorld, RouteStage, MiniStage
-    command/              LaneTerrain (3D delay board), ParallelCoords, MoneySankey, Scorecard
+    command/              RiskHorizon (delay board), ParallelCoords, MoneySankey, Scorecard
+    partners/             BidAnalysis (radar, price-transit frontier, ranked board), ProviderField
     panel/                RoutePanel, RouteStrip (no-WebGL fallback), SignIn, GuidedPath, kit, ErpImport
     pages/                Desk, Command, Shipments, Requests, BidRoom, TaskBoard, Documents, Partners, Comms, Money, Connections
     documents/            Sheet (papers), Vault (access by seat), Clearance (compliance gates)
     money/ connect/ comms/  cash and cost charts; switchboard and carbon; satellite view
     globe/ live/ twin/    the outside view, port and highway live views
     autopilot/ xray/ phone/ hud/ shell/ dash/
+  assistant/              Ask: seat scope, knowledge pack, question reader, answer engine, figure guard, chat store
   autopilot/              parse, plan, compliance rules, matching, script, transport, portals
     integrations/         Tally XML, VAHAN checks and e-way bill, shipping bill, sailings, booking email, clients
   store/                  shipment.ts (live shipment), collab.ts (multi-party), work.ts (each seat's book)
   lib/                    schedule engine, routes, command dataset, clearance, money, conditions, time axis
   data/                   shipment, fleet, providers, partners, portfolio (all synthetic)
-server/                   parseRequirement and extractBooking (Claude, zod structured output), maersk (sailings, server-held key)
+server/                   assistant (local Ollama model, streaming), parseRequirement and extractBooking (Claude, zod structured output), maersk (sailings, server-held key)
 docs/                     index, explainer, architecture, PS1 coverage, personas, glossary, demo script, roadmap
   strategy/               Softlink Global and MSSIDC: profiles, joint play, integration blueprint, pitch, pilot, sources
+ollama/                   Modelfile, worked examples, eval questions and per-seat fixtures for the local model
 deliverables/             pitch deck, videos, narration
 PRODUCT.md  DESIGN.md     product context and the Signal-Box design system
 CHANGELOG.md              what changed, by date
@@ -319,7 +325,7 @@ CHANGELOG.md              what changed, by date
 ## Quality bar
 
 - **Types:** TypeScript strict, `tsc -b` clean.
-- **Tests:** 216 passing (`vitest`).
+- **Tests:** 243 passing (`vitest`).
 - **Lint:** 0 errors.
 - **Design:** the Signal-Box Route Panel system in [`DESIGN.md`](DESIGN.md).
   - Enamel ground, graphite type and lamp colours.

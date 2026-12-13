@@ -4,6 +4,10 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Minimize2 } from 'lucide-react';
 
 import { GlobeScene } from '@/components/globe/GlobeScene';
+import { probe, setProbePinned, useRide } from '@/components/globe/interact';
+import { useCameraMode } from '@/components/globe/cameraMode';
+import { RideDeck } from '@/components/hud/RideDeck';
+import { DiveVeil } from '@/components/overlay/DiveVeil';
 import { earthReady, onEarthMaps } from '@/components/globe/earthTextures';
 import { PerfReadout } from '@/components/globe/PerfProbe';
 import { PERF } from '@/components/globe/perfFlag';
@@ -213,6 +217,11 @@ function useShortcuts() {
         else if (s.xrayOpen) s.setXray(false);
         else if (s.twin !== 'closed') s.closeTwin();
         else if (s.phoneOpen) s.setPhone(false);
+        else if (probe.pinned) setProbePinned(null);
+        else if (useRide.getState().active) {
+          useRide.getState().stop();
+          useCameraMode.getState().set('corridor');
+        }
         else if (s.focusMode) s.setFocusMode(false);
         return;
       }
@@ -321,6 +330,7 @@ export default function App() {
           </Suspense>
         </LiveBoundary>
       )}
+      <DiveVeil />
       <CommandPalette />
       <GlossaryPanel />
       {signedIn && <AutopilotLayer />}
@@ -409,6 +419,7 @@ function ControlTower({ active }: { active: boolean }) {
         <LensControl />
         <WorkspacePanel />
         <Timeline />
+        <RideDeck />
         <AnimatePresence>{focusMode && <FocusExit key="focus" />}</AnimatePresence>
       </main>
       {PERF && <PerfReadout />}

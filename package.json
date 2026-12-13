@@ -15,7 +15,10 @@
     "test": "vitest run",
     "smoke:autopilot": "node scripts/autopilot-smoke.cjs",
     "gen:dots": "node scripts/gen-globe-dots.mjs",
-    "gen:land": "node scripts/gen-land-paths.mjs"
+    "gen:land": "node scripts/gen-land-paths.mjs",
+    "assistant:fixtures": "node scripts/assistant-fixtures.mjs",
+    "assistant:train": "node scripts/assistant-train.mjs",
+    "assistant:eval": "node scripts/assistant-eval.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -26,6 +29,8 @@
     "@react-three/postprocessing": "3.2.2",
     "camera-controls": "^3.1.2",
     "clsx": "^2.1.1",
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1",
     "lucide-react": "^1.54.0",
     "motion": "^13.3.0",
     "postprocessing": "6.39.6",
@@ -39,6 +44,8 @@
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4",
     "@types/d3-geo": "^3.1.1",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.2.0",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",

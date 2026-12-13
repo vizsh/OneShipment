@@ -9,6 +9,8 @@ import { BASE_ALT, getRoute } from '@/lib/route';
 import { useShipment } from '@/store/shipment';
 import { frame } from './frame';
 import { corridorTip, pick, setAmbientHover } from './pickState';
+import { probe, probeTip, setProbeHover, setProbePinned, useRide, type ProbeHit } from './interact';
+import { ridePlan, rideParam } from '@/lib/journey';
 
 /**
  * Click a shipment's route on the globe to select it; click the selected shipment's
@@ -53,11 +55,15 @@ function toScreen(p: Vector3, camera: Camera, w: number, h: number, out: { x: nu
   return a.z < 1;
 }
 
+/** Where along the segment the pointer's foot falls, 0..1; set by segDist. */
+let segT = 0;
+
 function segDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len2 = dx * dx + dy * dy || 1e-9;
   const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+  segT = t;
   return Math.hypot(x1 + t * dx - px, y1 + t * dy - py);
 }
 
@@ -65,6 +71,9 @@ interface Hit {
   id: ShipmentId;
   vehicle: boolean;
   distance: number;
+  /** The leg and the ground fraction along it under the pointer. */
+  legIndex: number;
+  f: number;
 }
 
 function hitTest(mx: number, my: number, camera: Camera, w: number, h: number): Hit | null {
@@ -81,25 +90,31 @@ function hitTest(mx: number, my: number, camera: Camera, w: number, h: number): 
     // The vehicle first: it sits on top of the route.
     if (!occluded(track.position) && toScreen(track.position, camera, w, h, s1)) {
       const d = Math.hypot(s1.x - mx, s1.y - my);
-      if (d < VEHICLE_HIT_PX && (!best || d < best.distance)) best = { id, vehicle: true, distance: d };
+      if (d < VEHICLE_HIT_PX && (!best || d < best.distance)) best = { id, vehicle: true, distance: d, legIndex: track.legIndex, f: track.f };
     }
 
-    for (const leg of track.schedule.legs) {
+    for (let li = 0; li < track.schedule.legs.length; li++) {
+      const leg = track.schedule.legs[li];
       const route = getRoute(leg.routeId);
       const ground = leg.mode === 'road' || leg.mode === 'rail';
       const scale = ground ? (1 + frame.groundLift) / (1 + BASE_ALT[leg.mode]) : 1;
       const step = Math.max(1, Math.floor(route.points.length / 160));
       let prevOk = false;
+      let prevI = 0;
       for (let i = 0; i < route.points.length; i += step) {
         b.copy(route.points[i]).multiplyScalar(scale);
         const ok = !occluded(b) && toScreen(b, camera, w, h, s2);
         if (ok && prevOk) {
           const d = segDist(mx, my, s1.x, s1.y, s2.x, s2.y);
-          if (d < ROUTE_HIT_PX && (!best || (!best.vehicle && d < best.distance))) best = { id, vehicle: false, distance: d };
+          if (d < ROUTE_HIT_PX && (!best || (!best.vehicle && d < best.distance))) {
+            const f = route.f[prevI] + (route.f[i] - route.f[prevI]) * segT;
+            best = { id, vehicle: false, distance: d, legIndex: li, f };
+          }
         }
         s1.x = s2.x;
         s1.y = s2.y;
         prevOk = ok;
+        prevI = i;
       }
     }
   }
@@ -148,6 +163,13 @@ function placeTip(x: number, y: number, w: number) {
   el.style.transform = `translate(${left ? x - 14 : x + 14}px, ${y + 14}px) translateX(${left ? '-100%' : '0'})`;
 }
 
+function placeProbeTip(x: number, y: number, w: number) {
+  const el = probeTip.el;
+  if (!el) return;
+  const left = x > w - 320;
+  el.style.transform = `translate(${left ? x - 16 : x + 16}px, ${y + 16}px) translateX(${left ? '-100%' : '0'})`;
+}
+
 export function RoutePicker() {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
@@ -180,10 +202,25 @@ export function RoutePicker() {
         const lane = ambientHitTest(p.x, p.y, camera, p.w, p.h);
         const watch = lane && WATCH_ON_ROUTE.get(lane);
         if (watch) st.trackShipment(watch);
+        // A click on empty globe lets go of a pinned point.
+        else if (probe.pinned) setProbePinned(null);
         return;
       }
-      if (hit.id !== st.selected) st.selectShipment(hit.id);
-      else if (hit.vehicle) st.startDive();
+      if (hit.id !== st.selected) {
+        setProbePinned(null);
+        st.selectShipment(hit.id);
+        return;
+      }
+      // During the route ride, a click on the route moves the ride there.
+      const ride = useRide.getState();
+      if (ride.active && !hit.vehicle) {
+        ride.seek(rideParam(ridePlan(frame.tracks[hit.id].schedule), hit.legIndex, hit.f));
+        if (!ride.playing) ride.play();
+        return;
+      }
+      // Pin the point (or the vehicle): its card offers the flights, the clock and the dives.
+      const pin: ProbeHit = { id: hit.id, legIndex: hit.legIndex, f: hit.f, vehicle: hit.vehicle };
+      setProbePinned(pin);
     };
 
     const hover = () => {
@@ -196,6 +233,8 @@ export function RoutePicker() {
       // Position first, so the card never shows for a frame at its previous spot.
       if (lane) placeTip(p.x, p.y, p.w);
       setAmbientHover(lane);
+      if (hit) placeProbeTip(p.x, p.y, p.w);
+      setProbeHover(hit ? { id: hit.id, legIndex: hit.legIndex, f: hit.f, vehicle: hit.vehicle } : null);
       el.style.cursor = hit || (lane && WATCH_ON_ROUTE.has(lane)) ? 'pointer' : '';
     };
     const onMove = (e: PointerEvent) => {
@@ -205,6 +244,7 @@ export function RoutePicker() {
     const onLeave = () => {
       pick.hovered = null;
       setAmbientHover(null);
+      setProbeHover(null);
       el.style.cursor = '';
     };
 

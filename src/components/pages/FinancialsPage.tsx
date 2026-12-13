@@ -10,6 +10,7 @@ import type { LedgerRow, LedgerStatus } from '@/components/dash/ledger';
 import { usePortfolio } from '@/components/dash/usePortfolio';
 import { CashChart, cashEvents } from '@/components/money/CashChart';
 import { CostBars } from '@/components/money/CostBars';
+import { CostMap, CostWaterfall, sumCosts } from '@/components/money/CostCharts';
 import { useLedger } from '@/components/money/useLedger';
 import { LampDot, type LampState } from '@/components/panel/RoutePanel';
 import { BOOKED_DEMURRAGE, COSTS, DEMURRAGE_BUDGET, INR_PER_USD, MUNDRA_HOLD_RATE, type CostCategory } from '@/data/finance';
@@ -35,12 +36,25 @@ function exposures(s: ShipmentState): Exposure[] {
   const out: Exposure[] = [];
   if (s.disruption) {
     const def = DISRUPTIONS[s.disruption.kind];
-    out.push({ label: `${def.short}, Chakan to Duisburg`, usd: demurrageUsd(def.ratePerDay, (performance.now() - s.disruption.startedMs) / 1000), live: true });
+    out.push({
+      label: `${def.short}, Chakan to Duisburg`,
+      usd: demurrageUsd(def.ratePerDay, (performance.now() - s.disruption.startedMs) / 1000),
+      live: true,
+    });
   }
-  for (const r of s.resolved) out.push({ label: `${DISRUPTIONS[r.kind].short}, stopped`, usd: r.accruedUsd, live: false });
+  for (const r of s.resolved)
+    out.push({
+      label: `${DISRUPTIONS[r.kind].short}, stopped`,
+      usd: r.accruedUsd,
+      live: false,
+    });
   const held = s.hold0494 === 'active';
   const holdEnd = held ? s.nowH : (s.hold0494AtH ?? s.nowH);
-  out.push({ label: held ? 'Ground rent at Mundra' : 'Ground rent at Mundra, stopped', usd: (MUNDRA_HOLD_RATE / 24) * Math.max(0, holdEnd - SURAT.holdSinceH), live: held });
+  out.push({
+    label: held ? 'Ground rent at Mundra' : 'Ground rent at Mundra, stopped',
+    usd: (MUNDRA_HOLD_RATE / 24) * Math.max(0, holdEnd - SURAT.holdSinceH),
+    live: held,
+  });
   for (const usd of Object.values(BOOKED_DEMURRAGE)) out.push({ label: 'Missed connection at Colombo', usd, live: false });
   return out;
 }
@@ -79,7 +93,8 @@ export default function FinancialsPage() {
         <div className="grid grid-cols-[minmax(0,1fr)_300px] max-xl:grid-cols-1">
           <div className="min-w-0 px-6 pt-5 pb-3">
             <h2 className="plate-title text-[28px] leading-none">
-              {formatCompact(coming)} still to come in{last && <span className="text-white/65">, the last of it on {formatStamp(last.row.dueH).slice(4, 10)}</span>}
+              {formatCompact(coming)} still to come in
+              {last && <span className="text-white/65">, the last of it on {formatStamp(last.row.dueH).slice(4, 10)}</span>}
             </h2>
             <p className="mt-2 mb-4 text-[13px] text-white/75">Net cash by due date. Solid has moved, dashed is forecast. Select a payment to open its invoice.</p>
             <CashChart events={events} nowH={state.nowH} onOpen={setPreview} />
@@ -88,7 +103,13 @@ export default function FinancialsPage() {
             <h3 className="text-[14px] font-semibold">Lost to delays this month</h3>
             <div className="num mt-2 text-[30px] leading-none font-semibold">{showUsd(lost)}</div>
             <div className="mt-3 h-[6px] overflow-hidden rounded-full bg-white/14">
-              <div className="h-full rounded-full" style={{ width: `${Math.min(100, (lost / DEMURRAGE_BUDGET) * 100)}%`, background: lost / DEMURRAGE_BUDGET > 0.6 ? '#ff6a5c' : '#ffb31f' }} />
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${Math.min(100, (lost / DEMURRAGE_BUDGET) * 100)}%`,
+                  background: lost / DEMURRAGE_BUDGET > 0.6 ? '#ff6a5c' : '#ffb31f',
+                }}
+              />
             </div>
             <p className="mt-2 text-[12.5px] text-white/70">
               <span className="num text-white">{((lost / DEMURRAGE_BUDGET) * 100).toFixed(1)}%</span> of the {showUsdCompact(DEMURRAGE_BUDGET)} set aside
@@ -113,13 +134,40 @@ export default function FinancialsPage() {
       </section>
 
       <EscrowRun />
+      <CostStory state={state} portfolio={portfolio} delayUsd={lost} />
       <DemurrageWhatIf />
       <div className="mt-5 grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)] items-start gap-5 max-[1180px]:grid-cols-1">
-        <CostBars items={portfolio.map((row) => ({ row, c: costsFor(row.id, state.assignments, row.costs) }))} />
+        <CostBars
+          items={portfolio.map((row) => ({
+            row,
+            c: costsFor(row.id, state.assignments, row.costs),
+          }))}
+        />
         <Ledger rows={ledger} onOpen={setPreview} />
       </div>
       <p className="mt-3 text-[12px] text-subtle">Demo rates: ₹{INR_PER_USD} to the US dollar, ₹102 to the euro, ₹117 to the pound.</p>
     </DashPage>
+  );
+}
+
+/* --- Cost build-up and cost map ---------------------------------------------------------- */
+
+function CostStory({ state, portfolio, delayUsd }: { state: ShipmentState; portfolio: ReturnType<typeof usePortfolio>; delayUsd: number }) {
+  const pick = useShipment((s) => s.selectShipment);
+  const items = portfolio.map((row) => ({
+    row,
+    c: costsFor(row.id, state.assignments, row.costs),
+  }));
+  const sel = items.find((x) => x.row.id === state.selected) ?? items[0];
+  const shares = items.map((x) => (sumCosts(x.c) / x.row.valueUsd) * 100).sort((a, b) => a - b);
+  const median = shares[Math.floor(shares.length / 2)];
+  // Delay charges: what is booked against this shipment, plus the live accrual on the flagship.
+  const delay = (BOOKED_DEMURRAGE[sel.row.id] ?? 0) + (sel.row.id === FLAGSHIP && state.disruption ? delayUsd - Object.values(BOOKED_DEMURRAGE).reduce((a, b) => a + b, 0) : 0);
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-5 max-[1180px]:grid-cols-1">
+      <CostWaterfall title={`${sel.row.origin} to ${sel.row.destination}`} costs={sel.c} valueUsd={sel.row.valueUsd} delayUsd={Math.max(0, delay)} bookMedianShare={median} />
+      <CostMap items={items} selected={sel.row.id} onPick={(id) => pick(id as ShipmentId)} />
+    </div>
   );
 }
 
@@ -128,15 +176,47 @@ export default function FinancialsPage() {
 type StageState = 'locked' | 'verified' | 'released' | 'blocked' | 'scheduled';
 
 const STAGE: Record<string, { title: string; proof: string; icon: LucideIcon }> = {
-  gateIn: { title: 'Box enters the port', proof: 'Gate photo and camera read', icon: Truck },
-  leo: { title: 'Customs clears it', proof: 'Let Export Order from ICEGATE', icon: ShieldCheck },
-  loaded: { title: 'Loaded on the vessel', proof: 'Carrier’s on-board notice', icon: Ship },
-  lc: { title: 'Papers reach the bank', proof: 'e-Bill of lading under the LC', icon: FileCheck2 },
+  gateIn: {
+    title: 'Box enters the port',
+    proof: 'Gate photo and camera read',
+    icon: Truck,
+  },
+  leo: {
+    title: 'Customs clears it',
+    proof: 'Let Export Order from ICEGATE',
+    icon: ShieldCheck,
+  },
+  loaded: {
+    title: 'Loaded on the vessel',
+    proof: 'Carrier’s on-board notice',
+    icon: Ship,
+  },
+  lc: {
+    title: 'Papers reach the bank',
+    proof: 'e-Bill of lading under the LC',
+    icon: FileCheck2,
+  },
   ata: { title: 'Arrives', proof: 'Terminal arrival scan', icon: Ship },
-  delivered: { title: 'Buyer signs', proof: 'Signed delivery note', icon: FileCheck2 },
+  delivered: {
+    title: 'Buyer signs',
+    proof: 'Signed delivery note',
+    icon: FileCheck2,
+  },
 };
-const WORD: Record<StageState, string> = { locked: 'Held in escrow', scheduled: 'Will release on forecast', blocked: 'Blocked', verified: 'Proof accepted, paying', released: 'Paid' };
-const LAMP: Record<StageState, LampState> = { locked: 'off', scheduled: 'white', blocked: 'red', verified: 'lever', released: 'green' };
+const WORD: Record<StageState, string> = {
+  locked: 'Held in escrow',
+  scheduled: 'Will release on forecast',
+  blocked: 'Blocked',
+  verified: 'Proof accepted, paying',
+  released: 'Paid',
+};
+const LAMP: Record<StageState, LampState> = {
+  locked: 'off',
+  scheduled: 'white',
+  blocked: 'red',
+  verified: 'lever',
+  released: 'green',
+};
 
 /**
  * Milestone proof lands, the contract verifies it, then funds move. A payout reads
@@ -175,7 +255,11 @@ function EscrowRun() {
         {lines.map((l, i) => {
           const st = states[i];
           const ok = paid(st);
-          const stage = STAGE[l.trigger] ?? { title: l.triggerLabel, proof: 'Milestone proof', icon: FileCheck2 };
+          const stage = STAGE[l.trigger] ?? {
+            title: l.triggerLabel,
+            proof: 'Milestone proof',
+            icon: FileCheck2,
+          };
           const plan = schedule.byId[l.trigger];
           const at = plan?.actualH ?? plan?.plannedH;
           const Icon = stage.icon;
@@ -184,12 +268,33 @@ function EscrowRun() {
             <li key={l.id} className="relative pr-7 max-lg:pr-0">
               {i < lines.length - 1 && (
                 <span className="absolute top-[22px] right-3 left-[56px] h-[4px] overflow-hidden rounded-full bg-[rgb(28_35_33/0.14)] max-lg:hidden">
-                  <motion.span className="block h-full rounded-full bg-[var(--graphite)]" initial={false} animate={{ width: ok ? '100%' : '0%' }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }} />
+                  <motion.span
+                    className="block h-full rounded-full bg-[var(--graphite)]"
+                    initial={false}
+                    animate={{ width: ok ? '100%' : '0%' }}
+                    transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+                  />
                 </span>
               )}
-              <span className={clsx('relative grid h-12 w-12 place-items-center rounded-[9px] transition-colors duration-300', ok ? 'bg-[var(--graphite)] text-white' : st === 'blocked' ? 'bg-white text-[var(--color-crimson)] shadow-[inset_0_0_0_2px_var(--color-crimson)]' : 'bg-white text-ink shadow-[inset_0_0_0_1px_rgb(28_35_33/0.28)]')}>
+              <span
+                className={clsx(
+                  'relative grid h-12 w-12 place-items-center rounded-[9px] transition-colors duration-300',
+                  ok
+                    ? 'bg-[var(--graphite)] text-white'
+                    : st === 'blocked'
+                      ? 'bg-white text-[var(--color-crimson)] shadow-[inset_0_0_0_2px_var(--color-crimson)]'
+                      : 'bg-white text-ink shadow-[inset_0_0_0_1px_rgb(28_35_33/0.28)]',
+                )}
+              >
                 <Icon size={20} />
-                <span className={clsx('absolute -right-1.5 -bottom-1.5 grid h-5 w-5 place-items-center rounded-full ring-2 ring-[var(--plate)]', ok ? 'bg-[#1c6b45] text-white' : 'bg-[#dfe2db] text-[#3b4440]')}>{ok ? <Check size={11} strokeWidth={3} /> : st === 'blocked' ? <TriangleAlert size={10} /> : <Lock size={10} />}</span>
+                <span
+                  className={clsx(
+                    'absolute -right-1.5 -bottom-1.5 grid h-5 w-5 place-items-center rounded-full ring-2 ring-[var(--plate)]',
+                    ok ? 'bg-[#1c6b45] text-white' : 'bg-[#dfe2db] text-[#3b4440]',
+                  )}
+                >
+                  {ok ? <Check size={11} strokeWidth={3} /> : st === 'blocked' ? <TriangleAlert size={10} /> : <Lock size={10} />}
+                </span>
               </span>
               <div className="mt-4 text-[13.5px] font-semibold text-ink">{stage.title}</div>
               <div className="mt-0.5 text-[12.5px] text-muted">{stage.proof}</div>
@@ -212,7 +317,15 @@ function EscrowRun() {
 }
 
 /** Why the next stage's proof cannot be supplied yet, if it cannot. */
-function useProofGate(id: ShipmentId, trigger: string): { ok: boolean; busy?: string; reason?: string; fix?: { view: 'documents' | 'tower'; label: string } } {
+function useProofGate(
+  id: ShipmentId,
+  trigger: string,
+): {
+  ok: boolean;
+  busy?: string;
+  reason?: string;
+  fix?: { view: 'documents' | 'tower'; label: string };
+} {
   const gateIn = useShipment((s) => s.actuals.gateIn !== undefined);
   const leo = useShipment((s) => s.actuals.leo !== undefined);
   const loaded = useShipment((s) => s.actuals.loaded !== undefined);
@@ -225,8 +338,18 @@ function useProofGate(id: ShipmentId, trigger: string): { ok: boolean; busy?: st
   if (trigger === 'gateIn') return driving ? { ok: false, busy: 'Truck driving to Gate 4…' } : { ok: true };
   if (trigger === 'leo') {
     if (!gateIn) return { ok: false, reason: 'Needs the gate photo first' };
-    if (!docs) return { ok: false, reason: 'The weights on the papers disagree', fix: { view: 'documents', label: 'Fix the papers' } };
-    if (customs === 'active') return { ok: false, reason: 'Customs is holding the box', fix: { view: 'tower', label: 'Open the Co-Pilot' } };
+    if (!docs)
+      return {
+        ok: false,
+        reason: 'The weights on the papers disagree',
+        fix: { view: 'documents', label: 'Fix the papers' },
+      };
+    if (customs === 'active')
+      return {
+        ok: false,
+        reason: 'Customs is holding the box',
+        fix: { view: 'tower', label: 'Open the Co-Pilot' },
+      };
     return { ok: true };
   }
   if (trigger === 'loaded') return leo ? { ok: true } : { ok: false, reason: 'Needs customs clearance first' };
@@ -266,7 +389,13 @@ function ProofButton({ id, line }: { id: ShipmentId; line: EscrowLine }) {
 
 /* --- Ledger ------------------------------------------------------------------------------- */
 
-const STATUS_LAMP: Record<LedgerStatus, LampState> = { 'In escrow': 'white', Settled: 'green', 'On hold': 'red', Pending: 'amber', Disputed: 'red' };
+const STATUS_LAMP: Record<LedgerStatus, LampState> = {
+  'In escrow': 'white',
+  Settled: 'green',
+  'On hold': 'red',
+  Pending: 'amber',
+  Disputed: 'red',
+};
 
 function Ledger({ rows, onOpen }: { rows: LedgerRow[]; onOpen: (r: LedgerRow) => void }) {
   const nowH = useShipment((s) => s.nowH);
@@ -295,7 +424,16 @@ function Ledger({ rows, onOpen }: { rows: LedgerRow[]; onOpen: (r: LedgerRow) =>
         {(['all', 'In escrow', 'Pending', 'On hold', 'Disputed', 'Settled'] as const).map((v) => {
           const n = v === 'all' ? rows.length : rows.filter((r) => r.status === v).length;
           return (
-            <button key={v} role="radio" aria-checked={status === v} onClick={() => setStatus(v)} className={clsx('flex h-8 shrink-0 items-center gap-1.5 rounded-[5px] px-3 text-[12.5px] font-semibold transition-colors', status === v ? 'bg-[var(--graphite)] text-white' : 'text-muted hover:bg-black/5 hover:text-ink')}>
+            <button
+              key={v}
+              role="radio"
+              aria-checked={status === v}
+              onClick={() => setStatus(v)}
+              className={clsx(
+                'flex h-8 shrink-0 items-center gap-1.5 rounded-[5px] px-3 text-[12.5px] font-semibold transition-colors',
+                status === v ? 'bg-[var(--graphite)] text-white' : 'text-muted hover:bg-black/5 hover:text-ink',
+              )}
+            >
               {v === 'all' ? 'All' : v} <span className="num font-normal opacity-75">{n}</span>
             </button>
           );
@@ -316,7 +454,15 @@ function Ledger({ rows, onOpen }: { rows: LedgerRow[]; onOpen: (r: LedgerRow) =>
               {shown.map((r) => {
                 const p = parseMoney(r.original);
                 return (
-                  <motion.tr key={r.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} onClick={() => onOpen(r)} className="cursor-pointer border-b border-[var(--color-hairline)] text-[13px] transition-colors last:border-0 hover:bg-white">
+                  <motion.tr
+                    key={r.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    onClick={() => onOpen(r)}
+                    className="cursor-pointer border-b border-[var(--color-hairline)] text-[13px] transition-colors last:border-0 hover:bg-white"
+                  >
                     <td className="py-2.5 pr-3 pl-6">
                       <button className="block max-w-[260px] text-left" aria-label={`Open invoice ${r.id}`}>
                         <span className="block truncate font-semibold text-ink">{r.payee}</span>

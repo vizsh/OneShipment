@@ -8,6 +8,8 @@ Lonavala and the cut-off is at 6 pm"), it says what is at stake, sets out the op
 runs the recovery. Anything that would leave the platform stops at an approval gate
 first. The partner network is simulated, and the UI says so everywhere.
 
+The panel has two tabs: **Ask**, a question-and-answer assistant for every seat ([its own doc](assistant.md)), and **Plan a shipment**, which this page describes.
+
 ## Try it
 
 ```bash

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ProgrammeOutcomes } from '@/components/desk/FirstExport';
 import clsx from 'clsx';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from 'motion/react';
@@ -9,16 +9,14 @@ import { LampDot } from '@/components/panel/RoutePanel';
 import { Plate } from '@/components/panel/kit';
 import { Feed } from '@/components/hud/WorkspacePanel';
 import { MoneySankey, ParallelCoords, passes, RiskKey, Scorecard, type Brushes, type Flow } from '@/components/command/Charts';
-import type { TerrainMetric, TerrainView } from '@/components/command/LaneTerrain';
+import { cellValue, HORIZON_DAYS, HorizonClock, RiskHorizon, type HorizonMetric } from '@/components/command/RiskHorizon';
 import { moneyToUsd } from '@/data/finance';
 import { PROVIDERS } from '@/data/providers';
 import { ESCROW, SHIPMENT, SHIPMENT_IDS, type ShipmentId } from '@/data/shipment';
 import { BOARD, DIMENSIONS, riskHex } from '@/lib/command';
-import { formatCompact, parseMoney, showUsd, usdIn } from '@/lib/money';
+import { formatCompact, parseMoney, showUsd, showUsdCompact, usdIn } from '@/lib/money';
 import { escrowStatus, milestoneStatuses } from '@/lib/schedule';
 import { useSchedule, useShipment } from '@/store/shipment';
-
-const LaneTerrain = lazy(() => import('@/components/command/LaneTerrain').then((m) => ({ default: m.LaneTerrain })));
 
 function Count({ value, fmt }: { value: number; fmt: (v: number) => string }) {
   const mv = useMotionValue(0);
@@ -52,7 +50,13 @@ function Toggle<T extends string>({ value, onChange, options, label }: { value: 
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-[6px] bg-white/[0.08] p-0.5">
       {options.map(([v, l]) => (
-        <button key={v} role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={clsx('h-8 rounded-[5px] px-3 text-[12px] font-semibold transition-colors', value === v ? 'bg-[#f3f4ee] text-[#1c2321]' : 'text-[#c5cdc8] hover:text-white')}>
+        <button
+          key={v}
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          className={clsx('h-8 rounded-[5px] px-3 text-[12px] font-semibold transition-colors', value === v ? 'bg-[#f3f4ee] text-[#1c2321]' : 'text-[#c5cdc8] hover:text-white')}
+        >
           {l}
         </button>
       ))}
@@ -63,8 +67,15 @@ function Toggle<T extends string>({ value, onChange, options, label }: { value: 
 export default function CommandPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [brushes, setBrushes] = useState<Brushes>({});
-  const [metric, setMetric] = useState<TerrainMetric>('risk');
-  const [view, setView] = useState<TerrainView>('relief');
+  const [metric, setMetric] = useState<HorizonMetric>('risk');
+  const [day, setDay] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  // Play walks the cursor through the fortnight, a day every 0.7 s, and stops at the end.
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => setDay((d) => (d >= HORIZON_DAYS - 1 ? (setPlaying(false), d) : d + 1)), 700);
+    return () => clearInterval(t);
+  }, [playing]);
   const visible = useMemo(() => new Set(BOARD.filter((r) => passes(r, brushes)).map((r) => r.id)), [brushes]);
   const rows = BOARD.filter((r) => visible.has(r.id));
   const sel = BOARD.find((r) => r.id === selected) ?? null;
@@ -74,13 +85,29 @@ export default function CommandPage() {
   const schedule = useSchedule();
   const st = milestoneStatuses(schedule, nowH, nowH);
   const brushed = Object.values(brushes).filter(Boolean).length;
-  const risky = rows.filter((r) => r.risk >= 66).length;
+  const risky = rows.filter((r) => (r.outlook[day] ?? r.risk) >= 66).length;
 
   const kpis = [
-    { label: 'Cargo value in view', value: usdIn(rows.reduce((a, r) => a + r.valueUsd, 0)), fmt: (v: number) => formatCompact(v) },
-    { label: 'At high risk', value: risky, fmt: (v: number) => `${Math.round(v)} of ${rows.length}` },
-    { label: 'Demurrage exposure per day', value: usdIn(rows.reduce((a, r) => a + r.exposureUsd, 0)), fmt: (v: number) => formatCompact(v) },
-    { label: 'CO₂e in transit', value: rows.reduce((a, r) => a + r.co2T, 0), fmt: (v: number) => `${v.toFixed(1)} t` },
+    {
+      label: 'Cargo value in view',
+      value: usdIn(rows.reduce((a, r) => a + r.valueUsd, 0)),
+      fmt: (v: number) => formatCompact(v),
+    },
+    {
+      label: day === 0 ? 'At high risk' : `At high risk on day +${day}`,
+      value: risky,
+      fmt: (v: number) => `${Math.round(v)} of ${rows.length}`,
+    },
+    {
+      label: 'Demurrage exposure per day',
+      value: usdIn(rows.reduce((a, r) => a + r.exposureUsd, 0)),
+      fmt: (v: number) => formatCompact(v),
+    },
+    {
+      label: 'CO₂e in transit',
+      value: rows.reduce((a, r) => a + r.co2T, 0),
+      fmt: (v: number) => `${v.toFixed(1)} t`,
+    },
   ];
 
   const released = ESCROW.map((e) => escrowStatus(st[e.trigger])).join();
@@ -88,7 +115,13 @@ export default function CommandPage() {
     () =>
       ESCROW.map((e, i) => {
         const s = released.split(',')[i];
-        return { label: e.party, ...parseMoney(e.amount), usd: moneyToUsd(e.amount), proof: PROOF[e.id], state: s === 'released' ? 'released' : s === 'blocked' ? 'blocked' : 'locked' };
+        return {
+          label: e.party,
+          ...parseMoney(e.amount),
+          usd: moneyToUsd(e.amount),
+          proof: PROOF[e.id],
+          state: s === 'released' ? 'released' : s === 'blocked' ? 'blocked' : 'locked',
+        };
       }),
     [released],
   );
@@ -110,20 +143,53 @@ export default function CommandPage() {
         </dl>
         <div className="grid grid-cols-[minmax(0,1fr)_330px] border-t border-white/[0.08] max-xl:grid-cols-1">
           <div className="relative min-w-0">
-            <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-3 bg-gradient-to-b from-[#0c100f] via-[#0c100f]/70 to-transparent px-5 pt-4 pb-8">
+            <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4 pb-3">
               <div>
                 <h2 className="text-[15.5px] leading-tight font-semibold">Next 14 days</h2>
-                <p className="mt-1 text-[12.5px] text-[#9aa69f]">{metric === 'risk' ? 'Height is the chance of missing the promised date.' : 'Height is demurrage per day, weighted by the chance of delay.'}</p>
+                <p className="mt-1 max-w-[52ch] text-[12.5px] text-[#9aa69f]">
+                  {metric === 'risk' ? 'Each cell is the chance a lane misses its promised date that day.' : 'Each cell is demurrage per day, weighted by the chance of delay.'} Drag the day, or press
+                  play.
+                </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Toggle label="Measure" value={metric} onChange={setMetric} options={[['risk', 'Delay risk'], ['cost', 'Likely cost']]} />
-                <Toggle label="Camera" value={view} onChange={setView} options={[['relief', 'Relief'], ['plan', 'From above']]} />
+              <div className="flex flex-wrap items-center gap-2">
+                <HorizonClock
+                  day={day}
+                  onDay={(d) => {
+                    setPlaying(false);
+                    setDay(d);
+                  }}
+                  nowH={nowH}
+                  playing={playing}
+                  onPlay={setPlaying}
+                />
+                <Toggle
+                  label="Measure"
+                  value={metric}
+                  onChange={setMetric}
+                  options={[
+                    ['risk', 'Delay risk'],
+                    ['cost', 'Likely cost'],
+                  ]}
+                />
               </div>
             </div>
-            <Suspense fallback={<div className="grid h-[560px] place-items-center text-[13px] text-white/55">Building the board…</div>}>
-              <LaneTerrain selected={selected} onSelect={setSelected} visible={visible} height={560} metric={metric} view={view} />
-            </Suspense>
-            <div className="pointer-events-none absolute right-5 bottom-4 left-5 text-[11.5px] text-[#b4beb8]">
+            <div className="scroll-quiet overflow-x-auto">
+              <div className="min-w-[560px]">
+                <RiskHorizon
+                  rows={rows}
+                  metric={metric}
+                  day={day}
+                  onDay={(d) => {
+                    setPlaying(false);
+                    setDay(d);
+                  }}
+                  selected={selected}
+                  onSelect={setSelected}
+                  nowH={nowH}
+                />
+              </div>
+            </div>
+            <div className="px-5 pt-1 pb-4 text-[11.5px] text-[#b4beb8]">
               <RiskKey />
             </div>
           </div>
@@ -137,7 +203,11 @@ export default function CommandPage() {
                       <h3 className="text-[16px] leading-tight font-semibold">{sel.lane}</h3>
                       <div className="num mt-1 text-[12px] text-[#9aa69f]">{sel.id}</div>
                     </div>
-                    <button onClick={() => setSelected(null)} aria-label="Back to the full board" className="grid h-8 w-8 place-items-center rounded-[5px] text-[#9aa69f] hover:bg-white/10 hover:text-white">
+                    <button
+                      onClick={() => setSelected(null)}
+                      aria-label="Back to the full board"
+                      className="grid h-8 w-8 place-items-center rounded-[5px] text-[#9aa69f] hover:bg-white/10 hover:text-white"
+                    >
                       <X size={16} />
                     </button>
                   </div>
@@ -161,18 +231,44 @@ export default function CommandPage() {
                   </button>
                 </motion.div>
               ) : (
-                <motion.ol key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="scroll-quiet max-h-[560px] flex-1 overflow-y-auto py-1.5">
-                  {[...rows].sort((a, b) => b.risk - a.risk).map((r) => (
-                    <li key={r.id}>
-                      <button onClick={() => setSelected(r.id)} className="grid w-full grid-cols-[minmax(0,1fr)_44px] items-center gap-x-3 px-5 py-[7px] text-left hover:bg-white/[0.06]">
-                        <span className="truncate text-[13px] font-medium">{r.lane}</span>
-                        <span className="num text-right text-[13px] font-semibold">{r.risk}%</span>
-                        <span className="col-span-2 mt-1 h-[3px] overflow-hidden rounded-full bg-white/[0.09]">
-                          <motion.span className="block h-full rounded-full" style={{ background: riskHex(r.risk) }} initial={{ width: 0 }} animate={{ width: `${r.risk}%` }} transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }} />
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                <motion.ol
+                  key="list"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="scroll-quiet max-h-[640px] flex-1 overflow-y-auto py-1.5"
+                >
+                  <li className="flex items-baseline justify-between px-5 pt-2.5 pb-1.5 text-[11.5px] text-[#9aa69f]">
+                    <span>Ranked for {day === 0 ? 'today' : `day +${day}`}</span>
+                    <span>{metric === 'risk' ? 'risk' : 'cost / day'}</span>
+                  </li>
+                  {[...rows]
+                    .sort((a, b) => cellValue(b, day, metric) - cellValue(a, day, metric))
+                    .map((r) => (
+                      <li key={r.id}>
+                        <button onClick={() => setSelected(r.id)} className="grid w-full grid-cols-[minmax(0,1fr)_44px] items-center gap-x-3 px-5 py-[7px] text-left hover:bg-white/[0.06]">
+                          <span className="truncate text-[13px] font-medium">{r.lane}</span>
+                          <span className="num text-right text-[13px] font-semibold">{metric === 'risk' ? `${r.outlook[day] ?? r.risk}%` : showUsdCompact(cellValue(r, day, 'cost'))}</span>
+                          <span className="col-span-2 mt-1 h-[3px] overflow-hidden rounded-full bg-white/[0.09]">
+                            <motion.span
+                              className="block h-full rounded-full"
+                              style={{
+                                background: riskHex(r.outlook[day] ?? r.risk),
+                              }}
+                              initial={{ width: 0 }}
+                              animate={{
+                                width: `${r.outlook[day] ?? r.risk}%`,
+                              }}
+                              transition={{
+                                duration: 0.7,
+                                ease: [0.16, 1, 0.3, 1],
+                              }}
+                            />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
                   {rows.length === 0 && <li className="px-5 py-10 text-center text-[13px] text-[#9aa69f]">No shipment fits every range. Clear a range below to see more.</li>}
                 </motion.ol>
               )}
@@ -188,7 +284,8 @@ export default function CommandPage() {
         action={
           brushed > 0 && (
             <button onClick={() => setBrushes({})} className="flex h-9 items-center gap-2 rounded-[5px] bg-[#f3f4ee] px-3 text-[12.5px] font-semibold text-[#1c2321] hover:bg-white">
-              <Crosshair size={14} /> Clear {brushed} range{brushed === 1 ? '' : 's'}, {rows.length} shown
+              <Crosshair size={14} /> Clear {brushed} range
+              {brushed === 1 ? '' : 's'}, {rows.length} shown
             </button>
           )
         }
@@ -211,11 +308,49 @@ export default function CommandPage() {
             <Scorecard
               names={fw.map((p) => p.name)}
               measures={[
-                { label: 'On time', better: 'last 90 days', min: 80, max: 100, fmt: (v) => `${v}%`, values: fw.map((p) => p.onTimePct) },
-                { label: 'Rating', better: 'out of 5', min: 3.5, max: 5, fmt: (v) => v.toFixed(1), values: fw.map((p) => p.rating) },
-                { label: 'First reply', better: 'sooner is better', min: 1, max: 8, lowIsGood: true, fmt: (v) => `${v} h`, values: fw.map((p) => p.responseHrs) },
-                { label: 'Price from', better: 'per container', min: Math.min(...fw.map((p) => p.price.low)) * 0.85, max: Math.max(...fw.map((p) => p.price.low)) * 1.1, lowIsGood: true, fmt: (v) => showUsd(v, 'USD'), values: fw.map((p) => p.price.low) },
-                { label: 'Transit', better: 'days, port to port', min: 18, max: 34, lowIsGood: true, fmt: (v) => `${v} d`, values: fw.map((p) => p.transitDays ?? 28) },
+                {
+                  label: 'On time',
+                  better: 'last 90 days',
+                  min: 80,
+                  max: 100,
+                  fmt: (v) => `${v}%`,
+                  values: fw.map((p) => p.onTimePct),
+                },
+                {
+                  label: 'Rating',
+                  better: 'out of 5',
+                  min: 3.5,
+                  max: 5,
+                  fmt: (v) => v.toFixed(1),
+                  values: fw.map((p) => p.rating),
+                },
+                {
+                  label: 'First reply',
+                  better: 'sooner is better',
+                  min: 1,
+                  max: 8,
+                  lowIsGood: true,
+                  fmt: (v) => `${v} h`,
+                  values: fw.map((p) => p.responseHrs),
+                },
+                {
+                  label: 'Price from',
+                  better: 'per container',
+                  min: Math.min(...fw.map((p) => p.price.low)) * 0.85,
+                  max: Math.max(...fw.map((p) => p.price.low)) * 1.1,
+                  lowIsGood: true,
+                  fmt: (v) => showUsd(v, 'USD'),
+                  values: fw.map((p) => p.price.low),
+                },
+                {
+                  label: 'Transit',
+                  better: 'days, port to port',
+                  min: 18,
+                  max: 34,
+                  lowIsGood: true,
+                  fmt: (v) => `${v} d`,
+                  values: fw.map((p) => p.transitDays ?? 28),
+                },
               ]}
             />
           </div>
@@ -237,7 +372,12 @@ export default function CommandPage() {
   );
 }
 
-const PROOF: Record<string, string> = { transporter: 'Gate-in photo', broker: 'Let Export Order', forwarder: 'Shipped on board', exporter: 'e-BL presented' };
+const PROOF: Record<string, string> = {
+  transporter: 'Gate-in photo',
+  broker: 'Let Export Order',
+  forwarder: 'Shipped on board',
+  exporter: 'e-BL presented',
+};
 
 /** One shipment's fortnight: the risk line with a crosshair that reads risk and cost. */
 function Outlook({ values, rate }: { values: number[]; rate: number }) {
@@ -251,7 +391,9 @@ function Outlook({ values, rate }: { values: number[]; rate: number }) {
   return (
     <div className="mt-4 mb-5">
       <div className="flex justify-between text-[12px]">
-        <span className="text-[#9aa69f]">{at === null ? 'Peak' : ''} {i === 0 ? 'Today' : `Day ${i}`}</span>
+        <span className="text-[#9aa69f]">
+          {at === null ? 'Peak' : ''} {i === 0 ? 'Today' : `Day ${i}`}
+        </span>
         <span className="num font-semibold">
           {values[i]}% <span className="font-normal text-[#9aa69f]">{showUsd((values[i] / 100) * rate)}/day</span>
         </span>

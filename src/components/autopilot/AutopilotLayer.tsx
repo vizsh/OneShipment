@@ -7,13 +7,15 @@
  */
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ClipboardList, Navigation, Radio, Sparkles, X } from 'lucide-react';
+import { ClipboardList, MessageCircleQuestion, Navigation, Radio, Route, Sparkles, X } from 'lucide-react';
 import clsx from 'clsx';
 
+import { useAssistant } from '@/assistant/store';
 import { disposeRun, getEngine, simulatedActive, startRun } from '@/autopilot/controller';
 import { useAutopilotTarget } from '@/autopilot/registry';
 import { isActive, useAutopilot } from '@/autopilot/store';
 import { T } from '@/autopilot/targets';
+import { AskPanel } from '@/components/assistant/AskPanel';
 import { PartnerPortal } from '@/components/portals/PartnerPortal';
 import { GAP, LENS_H, TIMELINE_H } from '@/components/shell/hudLayout';
 import { useIsMobile } from '@/components/shell/layout';
@@ -60,6 +62,8 @@ function Panel() {
   const hasLog = useAutopilot((s) => s.log.length > 0);
   const mobile = useIsMobile();
   const showLog = hasLog && status !== 'idle';
+  const tab = usePanelTab();
+  const width = usePanelWidth();
   return (
     <AnimatePresence>
       {open && (
@@ -70,7 +74,7 @@ function Panel() {
             'glass-strong fixed z-[70] flex flex-col overflow-hidden',
             mobile ? 'inset-0 rounded-none' : 'top-3 right-3 bottom-3 rounded-[8px] max-[1099px]:shadow-[0_24px_60px_-20px_rgb(15_23_42/0.45)]',
           )}
-          style={mobile ? undefined : { width: PANEL_W }}
+          style={mobile ? undefined : { width, transition: 'width 0.28s cubic-bezier(0.16, 1, 0.3, 1)' }}
           initial={mobile ? { y: 40, opacity: 0 } : { x: 24, opacity: 0 }}
           animate={{ x: 0, y: 0, opacity: 1 }}
           exit={mobile ? { y: 40, opacity: 0 } : { x: 24, opacity: 0 }}
@@ -82,19 +86,63 @@ function Panel() {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold text-ink">Shipment Autopilot</div>
-              <DemoBadge />
+              {tab === 'ask' ? <div className="text-[11px] text-subtle">Ask anything about the shipment, from your seat</div> : <DemoBadge />}
             </div>
             <SummaryButton />
             <button onClick={() => setOpen(false)} aria-label="Close autopilot" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-slate-900/5 hover:text-ink">
               <X size={15} />
             </button>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto">{showLog ? <MissionLog /> : <AutopilotChat />}</div>
-          <AutopilotControls />
-          {showLog && !isActive(status) && <AfterRun />}
+          <PanelTabs />
+          <div className="min-h-0 flex-1 overflow-y-auto">{tab === 'ask' ? <AskPanel /> : showLog ? <MissionLog /> : <AutopilotChat />}</div>
+          {tab === 'plan' && <AutopilotControls />}
+          {tab === 'plan' && showLog && !isActive(status) && <AfterRun />}
         </motion.aside>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Ask (the assistant) or Plan (the autopilot). A running mission always shows Plan. */
+function usePanelTab(): 'ask' | 'plan' {
+  const chosen = useAssistant((s) => s.tab);
+  const running = useAutopilot((s) => s.status !== 'idle' && s.log.length > 0);
+  const briefed = useAutopilot((s) => !!s.brief.text);
+  if (running) return 'plan';
+  return chosen ?? (briefed ? 'plan' : 'ask');
+}
+
+/** The Ask tab can widen for tables; the docked inset follows. */
+function usePanelWidth(): number {
+  const tab = usePanelTab();
+  const wide = useAssistant((s) => s.wide);
+  return tab === 'ask' && wide ? 640 : PANEL_W;
+}
+
+function PanelTabs() {
+  const tab = usePanelTab();
+  const running = useAutopilot((s) => isActive(s.status));
+  const set = useAssistant((s) => s.setTab);
+  const items = [
+    { id: 'ask' as const, label: 'Ask', icon: MessageCircleQuestion },
+    { id: 'plan' as const, label: 'Plan a shipment', icon: Route },
+  ];
+  return (
+    <div role="tablist" aria-label="Autopilot mode" className="flex gap-1 border-b border-hairline px-3 py-1.5">
+      {items.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={tab === t.id}
+          disabled={running && t.id === 'ask'}
+          onClick={() => set(t.id)}
+          data-testid={`panel-tab-${t.id}`}
+          className={clsx('inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition-colors disabled:opacity-40', tab === t.id ? 'bg-ink text-paper' : 'text-muted hover:bg-slate-900/5 hover:text-ink')}
+        >
+          <t.icon size={13} /> {t.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -251,6 +299,7 @@ function useDemoLink() {
 /** Dashboards make room for the docked panel on wide screens. */
 function usePanelInset() {
   const open = useAutopilot((s) => s.chatOpen);
+  const width = usePanelWidth();
   const [wide, setWide] = useState(() => window.innerWidth >= 1100);
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1100px)');
@@ -259,6 +308,6 @@ function usePanelInset() {
     return () => mq.removeEventListener('change', sync);
   }, []);
   useEffect(() => {
-    document.documentElement.style.setProperty('--ap-w', open && wide ? `${PANEL_W + 12}px` : '0px');
-  }, [open, wide]);
+    document.documentElement.style.setProperty('--ap-w', open && wide ? `${width + 12}px` : '0px');
+  }, [open, wide, width]);
 }
