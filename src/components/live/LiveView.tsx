@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { CameraControls } from '@react-three/drei';
-import { motion } from 'motion/react';
-import { ArrowLeft, CloudRain, Flame, Gauge, Moon, Sun, Sunset, Video } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, BookOpen, CloudRain, Flame, Gauge, Moon, Sun, Sunset, Video } from 'lucide-react';
 import { Vector3 } from 'three';
 
 import { LIVE_BY_ID, type LiveView as LiveViewDef } from '@/data/liveViews';
@@ -14,6 +14,7 @@ import { Atmosphere, LiveEffects, lookAt, Rain, sunPose, type TimeOfDay } from '
 import { QUALITY, QUALITY_ORDER, useLiveGfx } from './gfx';
 import { FirstFrames, FpsWatch, LiveFrameGuard, LiveHealthProbe, Warmup, type GfxFailure } from './health';
 import { LiveFailure, LiveLoading, type LivePhase } from './LiveFallbacks';
+import { LiveStory } from './LiveStory';
 import { GroundRings, LabelLayer, LabelProjector, type LiveLabel } from './labels';
 import { buildPort, portLabels, PortScene, type PortContext } from './port/PortScene';
 import { buildRoad, roadLabels, RoadScene } from './road/RoadScene';
@@ -23,6 +24,23 @@ import { buildRoad, roadLabels, RoadScene } from './road/RoadScene';
  * Opened from the globe (zoom in over a port or a road leg, or click its Live view tag)
  * or from the command bar; Esc or "Globe" goes back to exactly where you were.
  */
+/**
+ * Shadows redrawn every other frame rather than every frame. The scenery is static and the
+ * moving cranes and trucks are slow, so the difference cannot be seen, but the shadow pass
+ * is the most expensive part of a frame on an integrated GPU.
+ */
+function ShadowThrottle() {
+  const n = useRef(0);
+  useFrame(({ gl }) => {
+    gl.shadowMap.autoUpdate = false;
+    if (n.current++ % 2 === 0) gl.shadowMap.needsUpdate = true;
+  });
+  return null;
+}
+
+/** Places whose story has already played this session: it opens on its own only the first time. */
+const told = new Set<string>();
+
 export function LiveView() {
   const id = useShipment((s) => s.live);
   const view = id ? LIVE_BY_ID[id] : null;
@@ -126,6 +144,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
   const controls = useRef<CameraControls>(null);
   const target = useMemo(() => new Vector3(...poses[0].target), [poses]);
   const [follow, setFollow] = useState(false);
+  const [story, setStory] = useState(false);
   const fly = (p: CamPose, smooth = true) => {
     setFollow(!!p.follow);
     if (p.follow && road) {
@@ -198,6 +217,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
           camera={{ fov: 42, near: 1, far: 12000, position: [-900, 700, -800] }}
         >
           <LiveHealthProbe onFailure={onFailure} />
+          {spec.shadowMap > 0 && <ShadowThrottle />}
           <Atmosphere look={look} sun={sun} shadowExtent={port ? 440 : 360} shadowCenter={port ? [0, 0, 70] : road!.camTarget} shadowMap={spec.shadowMap} />
           <Suspense fallback={null}>
             {port && <PortScene view={view} build={port} lamps={look.lamps} wet={look.wet} />}
@@ -214,24 +234,42 @@ function LiveScene({ view }: { view: LiveViewDef }) {
               onDone={() => {
                 setPhase('ready');
                 intro();
+                if (!told.has(view.id)) {
+                  told.add(view.id);
+                  window.setTimeout(() => setStory(true), 1400);
+                }
               }}
             />
           )}
-          {phase === 'ready' && !manual && quality !== 'fast' && <FpsWatch onSlow={(fps) => useLiveGfx.getState().stepDown(`The frame rate was ${fps} fps.`)} />}
+          {phase === 'ready' && !manual && quality !== 'fast' && <FpsWatch min={38} onSlow={(fps) => useLiveGfx.getState().stepDown(`The frame rate was ${fps} fps.`)} />}
           {spec.post === 'none' ? <LiveFrameGuard stage="scene" onBlack={onBlack} /> : <LiveEffects post={spec.post} msaa={spec.msaa} onBlack={onBlack} />}
         </Canvas>
         <LabelLayer labels={labels} />
+
+        {/* Story mode: the place in chapters, each tied to what the shared record shows. */}
+        <AnimatePresence>
+          {phase === 'ready' && story && (
+            <LiveStory
+              input={{ view, cranes: port?.jobs.length ?? 0, gateQueue: ctx.gateQueue, customsAlert: ctx.customsAlert, hero, incident, poses: poses.map((p) => p.label) }}
+              onFly={(label) => {
+                const p = poses.find((q) => q.label === label);
+                if (p) fly(p);
+              }}
+              onClose={() => setStory(false)}
+            />
+          )}
+        </AnimatePresence>
 
         {/* Header: back to the globe, the place, local time. */}
         <div className="pointer-events-none absolute top-4 right-4 left-4 flex items-start justify-between gap-3">
           <div className="pointer-events-auto flex items-center gap-2">
             <button
               onClick={exit}
-              className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-[rgb(10_14_26/0.78)] px-3 text-[13px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-[rgb(20_26_42/0.9)]"
+              className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-[rgb(10_14_26/0.9)] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[rgb(20_26_42/0.9)]"
             >
               <ArrowLeft size={15} aria-hidden /> {backLabel} <kbd className="ml-1 rounded-md bg-white/10 px-1.5 py-px font-mono text-[10.5px] text-white/60">Esc</kbd>
             </button>
-            <div className="rounded-xl border border-white/10 bg-[rgb(10_14_26/0.78)] px-3.5 py-1.5 backdrop-blur-md">
+            <div className="rounded-xl border border-white/10 bg-[rgb(10_14_26/0.9)] px-3.5 py-1.5">
               <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[#e8b54a] uppercase">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#e8b54a]" /> Live view {view.code && <span className="text-white/45">· {view.code}</span>}
               </div>
@@ -240,16 +278,24 @@ function LiveScene({ view }: { view: LiveViewDef }) {
               </div>
             </div>
           </div>
+          {phase === 'ready' && !story && (
+            <button
+              onClick={() => setStory(true)}
+              className="pointer-events-auto mr-auto flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-[rgb(10_14_26/0.9)] px-3 text-[13px] font-semibold text-white transition-colors hover:bg-[rgb(20_26_42/0.95)]"
+            >
+              <BookOpen size={14} className="text-[#e8b54a]" aria-hidden /> Story mode
+            </button>
+          )}
           <InfoCard view={view} local={local} rain={rain} ctx={ctx} cranes={port?.jobs.length} />
         </div>
 
         {/* Camera presets. */}
-        <div className="absolute top-[86px] left-4 flex flex-col gap-1.5 max-md:hidden">
+        <div className={`absolute top-[86px] left-4 flex flex-col gap-1.5 max-md:hidden ${story ? 'hidden' : ''}`}>
           {poses.map((p) => (
             <button
               key={p.label}
               onClick={() => fly(p)}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-[rgb(10_14_26/0.7)] px-2.5 text-[12px] font-medium text-white/80 backdrop-blur-md transition-colors hover:bg-[rgb(20_26_42/0.9)] hover:text-white"
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-[rgb(10_14_26/0.9)] px-2.5 text-[12px] font-medium text-white/80 transition-colors hover:bg-[rgb(20_26_42/0.9)] hover:text-white"
             >
               <Video size={12} className={p.follow && follow ? 'text-[#e8b54a]' : 'text-white/45'} aria-hidden /> {p.label}
             </button>
@@ -257,8 +303,8 @@ function LiveScene({ view }: { view: LiveViewDef }) {
         </div>
 
         {/* Time of day and weather, like a scene director's strip. */}
-        <div className="absolute bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 max-md:bottom-4">
-          <div className="flex items-center rounded-xl border border-white/10 bg-[rgb(10_14_26/0.8)] p-1 backdrop-blur-md">
+        <div className={`absolute bottom-7 left-1/2 flex -translate-x-1/2 items-center gap-2 max-md:bottom-4 ${story ? 'hidden' : ''}`}>
+          <div className="flex items-center rounded-xl border border-white/10 bg-[rgb(10_14_26/0.92)] p-1">
             {(
               [
                 ['day', 'Day', Sun],
@@ -289,7 +335,7 @@ function LiveScene({ view }: { view: LiveViewDef }) {
           <GraphicsButton />
         </div>
         {note && (
-          <div role="status" className="pointer-events-none absolute bottom-[84px] left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-[rgb(10_14_26/0.85)] px-3.5 py-1.5 text-[12px] whitespace-nowrap text-white/85 backdrop-blur-md max-md:bottom-[68px]">
+          <div role="status" className="pointer-events-none absolute bottom-[84px] left-1/2 -translate-x-1/2 rounded-full border border-white/10 bg-[rgb(10_14_26/0.85)] px-3.5 py-1.5 text-[12px] whitespace-nowrap text-white/85 max-md:bottom-[68px]">
             {note}
           </div>
         )}
@@ -322,7 +368,7 @@ function GraphicsButton() {
       onClick={() => pick(next)}
       title={`Graphics: ${QUALITY[quality].label}. Click for ${QUALITY[next].label}.`}
       aria-label={`Graphics level ${QUALITY[quality].label}; switch to ${QUALITY[next].label}`}
-      className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-[rgb(10_14_26/0.8)] px-3 text-[12.5px] font-semibold whitespace-nowrap text-white/75 backdrop-blur-md transition-colors hover:text-white"
+      className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-[rgb(10_14_26/0.92)] px-3 text-[12.5px] font-semibold whitespace-nowrap text-white/75 transition-colors hover:text-white"
     >
       <Gauge size={13} aria-hidden /> <span className="max-md:hidden">Graphics ·</span> {QUALITY[quality].label}
     </button>
@@ -351,7 +397,7 @@ function Toggle({ on, onClick, icon, label }: { on: boolean; onClick: () => void
     <button
       onClick={onClick}
       aria-pressed={on}
-      className={`flex h-10 items-center gap-2 rounded-xl border px-3 text-[12.5px] font-semibold whitespace-nowrap backdrop-blur-md transition-colors ${on ? 'border-[#e8b54a]/60 bg-[#e8b54a]/15 text-[#f3d08a]' : 'border-white/10 bg-[rgb(10_14_26/0.8)] text-white/75 hover:text-white'}`}
+      className={`flex h-10 items-center gap-2 rounded-xl border px-3 text-[12.5px] font-semibold whitespace-nowrap transition-colors ${on ? 'border-[#e8b54a]/60 bg-[#e8b54a]/15 text-[#f3d08a]' : 'border-white/10 bg-[rgb(10_14_26/0.92)] text-white/75 hover:text-white'}`}
     >
       <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? 'bg-[#e8b54a]' : 'bg-white/15'}`}>
         <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
@@ -431,7 +477,7 @@ function InfoCard({ view, local, rain, ctx, cranes }: { view: LiveViewDef; local
           ['Road surface', rain ? 'Wet · standing water' : 'Dry'],
         ];
   return (
-    <div className="pointer-events-auto w-[300px] rounded-2xl border border-white/10 bg-[rgb(10_14_26/0.8)] p-3.5 backdrop-blur-md max-lg:hidden">
+    <div className="pointer-events-auto w-[300px] rounded-2xl border border-white/10 bg-[rgb(10_14_26/0.92)] p-3.5 max-lg:hidden">
       <div className="flex items-center justify-between">
         <span className="font-mono text-[10px] tracking-[0.18em] text-white/50 uppercase">Now at {view.name.split('·')[0].trim()}</span>
         <span className="font-mono text-[12px] text-white">

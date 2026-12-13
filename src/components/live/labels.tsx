@@ -49,7 +49,7 @@ export function LabelLayer({ labels }: { labels: LiveLabel[] }) {
         >
           <div className="flex -translate-x-1/2 -translate-y-full flex-col items-center">
             <div
-              className="max-w-[260px] rounded-lg border border-white/10 bg-[rgb(10_14_26/0.82)] py-1.5 pr-2.5 pl-2 shadow-[0_8px_24px_rgb(0_0_0/0.35)] backdrop-blur-md"
+              className="max-w-[260px] rounded-lg border border-white/10 bg-[rgb(10_14_26/0.82)] py-1.5 pr-2.5 pl-2 shadow-[0_8px_24px_rgb(0_0_0/0.35)]"
               style={{ borderLeft: `3px solid ${TONE_HEX[l.tone]}` }}
             >
               <div className="text-[12px] leading-tight font-semibold whitespace-nowrap text-white">{l.title}</div>

@@ -3,7 +3,7 @@
  * instead of going black.
  *
  * - `high`: shadows from a 4k map, ambient occlusion, bloom, 4× MSAA, up to 1.5× pixel density.
- * - `balanced`: shadows from a 2k map, bloom, 2× MSAA, up to 1.25×. No ambient occlusion.
+ * - `balanced`: shadows from a 1k map, bloom, 2× MSAA, at 1× pixel density. No ambient occlusion.
  * - `fast`: no shadows and no post-processing chain (tone mapping is done by the renderer,
  *   antialiasing by the browser), at 1× pixel density.
  *
@@ -33,7 +33,7 @@ export interface QualitySpec {
 
 export const QUALITY: Record<Quality, QualitySpec> = {
   high: { label: 'High', dpr: [1, 1.5], shadowMap: 4096, post: 'full', msaa: 4 },
-  balanced: { label: 'Balanced', dpr: [1, 1.25], shadowMap: 2048, post: 'light', msaa: 2 },
+  balanced: { label: 'Balanced', dpr: 1, shadowMap: 1024, post: 'light', msaa: 2 },
   fast: { label: 'Fast', dpr: 1, shadowMap: 0, post: 'none', msaa: 0 },
 };
 

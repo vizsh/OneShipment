@@ -4,6 +4,18 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Live views: story mode and smoother rendering
+- **Story mode:**
+  - each terminal and road opens with a short story in chapters (overview, gate, customs yard, cranes; or road, truck, incident, congestion);
+  - each chapter flies the camera to that part of the scene and shows live numbers, what the shared record says there (proven, next, blocked or watch) and why it matters to the parties;
+  - it plays on its own the first time a place is opened; afterwards it is behind a Story mode button;
+  - arrow keys step through the chapters and the space bar pauses.
+- **Smoother rendering:**
+  - Balanced quality now renders at 1× pixel density with 1k shadows;
+  - shadows are redrawn every other frame;
+  - the panels over the scene no longer blur it on every frame;
+  - the automatic step-down to a lighter level now triggers below 38 fps instead of 20.
+
 ### Planning a shipment: editing the brief, voice and motion
 - **Pick lists in the brief:**
   - cargo, origin, export port, import port and destination each offer a list to choose from;
