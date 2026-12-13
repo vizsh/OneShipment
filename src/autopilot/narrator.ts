@@ -95,7 +95,7 @@ export function forSpeech(text: string): string {
 }
 
 /** Speech rate for each run speed: brisk, never chipmunk. */
-export const RATE: Record<Speed, number> = { 0.5: 0.92, 1: 1.02, 2: 1.18, 4: 1.38, 8: 1.6 };
+export const RATE: Record<Speed, number> = { 0.5: 0.9, 1: 0.97, 2: 1.1, 4: 1.25, 8: 1.4 };
 /** Reading pace for the caption clock when no voice drives it: ~165 words a minute at 1.0. */
 const CHARS_PER_SEC = 15;
 
@@ -110,7 +110,8 @@ function rankVoice(v: SpeechSynthesisVoice): number {
   let s = 0;
   if (!lang.startsWith('en')) return -1;
   if (NATURAL.test(v.name)) s += 100;
-  if (lang === 'en-in') s += 30;
+  // Indian English first: a natural en-IN voice (Neerja, Prabhat) over any other natural voice.
+  if (lang === 'en-in') s += NATURAL.test(v.name) ? 60 : 30;
   else if (lang === 'en-gb') s += 22;
   else if (lang === 'en-us') s += 18;
   else s += 10;
@@ -146,14 +147,13 @@ if (speechSupported()) {
 let nextId = 1;
 const queue: NarrationLine[] = [];
 let current: NarrationLine | null = null;
-let rate = 1.02;
+let rate = 0.97;
 let paused = false;
 let waiters: (() => void)[] = [];
 
 /** Everything about the utterance in flight, so a restart can pick up where it was. */
 let session = 0;
 let utter: SpeechSynthesisUtterance | null = null; // kept referenced: Chrome drops events of collected utterances
-let segStart = 0; // where in the line the current utterance begins
 let timer: ReturnType<typeof setInterval> | null = null;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 let clockFrom = 0; // timer clock: progress at `clockAt`
@@ -195,8 +195,11 @@ function startClock() {
       clockAt = performance.now();
       return;
     }
-    const p = clockFrom + ((performance.now() - clockAt) / 1000) * CHARS_PER_SEC * rate;
-    setProgress(Math.floor(p));
+    const p = Math.floor(clockFrom + ((performance.now() - clockAt) / 1000) * CHARS_PER_SEC * rate);
+    // Whole words only: fewer updates, and the caption never shows half a word.
+    const end = p >= current.text.length ? current.text.length : wordStart(current.text, p);
+    if (end > st().progress) setProgress(end);
+    else if (p >= current.text.length) setProgress(current.text.length);
     // Without a voice, the clock is what ends the line.
     if (!utter && st().progress >= current.text.length) finishLine();
   }, 60);
@@ -208,6 +211,36 @@ function wordStart(text: string, at: number) {
   while (i > 0 && /\S/.test(text[i - 1])) i--;
   return i;
 }
+
+/**
+ * Sentence-sized pieces of a line, each with its offset. Engines (Chrome's network voices
+ * above all) clip or stall on long utterances, so a line is queued as short pieces that
+ * the engine plays back to back with no gap.
+ */
+export function chunks(text: string, max = 160): { start: number; text: string }[] {
+  const out: { start: number; text: string }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let end = text.length;
+    if (end - i > max) {
+      const win = text.slice(i, i + max);
+      // Prefer a sentence end, then a clause, then a comma, then any space.
+      const cut = [/[.!?]\s(?=\S)/g, /[;:]\s/g, /,\s/g, /\s/g].map((re) => {
+        let last = -1;
+        for (let m = re.exec(win); m; m = re.exec(win)) last = m.index + m[0].length;
+        return last;
+      }).find((x) => x > max * 0.35);
+      end = i + (cut ?? max);
+    }
+    const piece = text.slice(i, end);
+    if (piece.trim()) out.push({ start: i, text: piece });
+    i = end;
+  }
+  return out;
+}
+
+/** Seconds a voice may take to start before the captions go on alone: natural online voices are slow to warm up. */
+const START_GRACE_MS = 4500;
 
 function speakFrom(at: number) {
   if (!current) return;
@@ -221,57 +254,70 @@ function speakFrom(at: number) {
     return;
   }
   const mine = ++session;
-  const u = new SpeechSynthesisUtterance(rest);
   const v = chosenVoice();
-  if (v) {
-    u.voice = v;
-    u.lang = v.lang;
-  } else u.lang = 'en-IN';
-  u.rate = rate;
-  segStart = from;
-  utter = u;
   const live = () => mine === session && current === line;
-  // Generous cap: the line at this rate, plus slack for a slow network voice.
-  const cap = (rest.length / (CHARS_PER_SEC * rate)) * 1000 * 1.7 + 2500;
-  u.onstart = () => {
-    if (!live()) return;
-    // A late start after the watchdog gave up: the voice leads again.
-    utter = u;
-    st().set({ speaking: true });
-    clockFrom = st().progress;
-    clockAt = performance.now();
-    if (watchdog) clearTimeout(watchdog);
-    watchdog = setTimeout(() => live() && finishLine(), cap);
-  };
-  u.onboundary = (e) => {
-    if (!live() || e.name === 'sentence') return;
-    voiceDriving = true;
-    // Show the whole word being spoken.
-    const idx = segStart + e.charIndex;
-    const end = line.text.slice(idx).search(/\s|$/);
-    setProgress(idx + (end < 0 ? 0 : end));
-  };
-  u.onend = () => live() && finishLine();
-  u.onerror = (e) => {
-    if (!live()) return;
-    // "interrupted"/"canceled" come from our own restarts; anything else falls back to captions.
-    if (e.error === 'interrupted' || e.error === 'canceled') return;
-    utter = null;
-    voiceDriving = false;
-    st().set({ speaking: false });
-    startClock();
-  };
-  startClock();
-  // If the engine never starts (no audio device, blocked autoplay), the captions carry on alone.
-  watchdog = setTimeout(() => {
-    if (live() && !st().speaking) {
+  const pieces = chunks(rest);
+  const capFor = (chars: number) => (chars / (CHARS_PER_SEC * rate)) * 1000 * 1.8 + 3000;
+
+  pieces.forEach((piece, k) => {
+    const u = new SpeechSynthesisUtterance(piece.text);
+    if (v) {
+      u.voice = v;
+      u.lang = v.lang;
+    } else u.lang = 'en-IN';
+    u.rate = rate;
+    u.pitch = 1;
+    const base = from + piece.start;
+    u.onstart = () => {
+      if (!live()) return;
+      utter = u;
+      st().set({ speaking: true });
+      clockFrom = Math.max(st().progress, base);
+      clockAt = performance.now();
+      // Each piece resets the safety net to what is left of the line.
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = setTimeout(() => live() && finishLine(), capFor(line.text.length - base));
+    };
+    u.onboundary = (e) => {
+      if (!live() || e.name === 'sentence') return;
+      voiceDriving = true;
+      const idx = base + e.charIndex;
+      const end = line.text.slice(idx).search(/\s|$/);
+      const p = idx + (end < 0 ? 0 : end);
+      if (p > st().progress) setProgress(p);
+    };
+    u.onend = () => {
+      if (!live()) return;
+      if (k === pieces.length - 1) finishLine();
+      else setProgress(Math.max(st().progress, from + pieces[k + 1].start));
+    };
+    u.onerror = (e) => {
+      if (!live()) return;
+      // "interrupted"/"canceled" come from our own restarts; anything else falls back to captions.
+      if (e.error === 'interrupted' || e.error === 'canceled') return;
+      stopVoice();
       utter = null;
       voiceDriving = false;
+      st().set({ speaking: false });
+      startClock();
+    };
+    if (k === 0) utter = u;
+    window.speechSynthesis.speak(u);
+  });
+  startClock();
+  // If the engine never starts (no audio device, blocked autoplay), stop it for good and let
+  // the captions carry on alone, so a late start can never talk over the next line.
+  watchdog = setTimeout(() => {
+    if (live() && !st().speaking) {
+      session++;
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) window.speechSynthesis.cancel();
+      utter = null;
+      voiceDriving = false;
+      startClock();
     }
-  }, 1500);
+  }, START_GRACE_MS);
   // Chrome sometimes leaves the queue paused after a cancel.
   if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-  window.speechSynthesis.speak(u);
 }
 
 function finishLine() {
@@ -362,13 +408,15 @@ export function resume() {
   else playNext();
 }
 
-/** Follow the run's speed: the voice picks up from the word it reached at the new rate. */
+/**
+ * Follow the run's speed. The line being spoken finishes at its own pace, because cutting
+ * a voice off to restart it breaks the word it is on; the new rate starts with the next line.
+ */
 export function setRateForSpeed(speed: Speed) {
   const next = RATE[speed] ?? 1;
   if (next === rate) return;
   rate = next;
-  if (current && !paused) speakFrom(st().progress);
-  else if (current) startClock();
+  if (current && !utter) startClock();
 }
 
 /** Voice switched on or off, or another voice chosen: carry on from the same word. */

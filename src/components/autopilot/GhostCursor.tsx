@@ -7,7 +7,7 @@
  * is what the run is showing, not decoration. The page's own animations still obey the
  * setting.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 
@@ -18,14 +18,14 @@ const SIZE = 76;
 
 export function GhostCursor() {
   const cursor = useAutopilot((s) => s.cursor);
-  const prev = useRef({ x: cursor.x, y: cursor.y });
+  // The path is worked out in the same render as the move, so the cursor never spends a
+  // frame heading for its old target before turning toward the new one.
+  const [at, setAt] = useState({ x: cursor.x, y: cursor.y });
   const [path, setPath] = useState<{ xs: number[]; ys: number[] }>({ xs: [cursor.x], ys: [cursor.y] });
-
-  useEffect(() => {
-    const from = prev.current;
-    prev.current = { x: cursor.x, y: cursor.y };
-    setPath(bezierPath(from, { x: cursor.x, y: cursor.y }));
-  }, [cursor.x, cursor.y]);
+  if (at.x !== cursor.x || at.y !== cursor.y) {
+    setAt({ x: cursor.x, y: cursor.y });
+    setPath(bezierPath(at, { x: cursor.x, y: cursor.y }));
+  }
 
   return createPortal(
     <MotionConfig reducedMotion="never">
@@ -35,7 +35,7 @@ export function GhostCursor() {
             key="ghost"
             aria-hidden
             data-testid="ghost-cursor"
-            className="pointer-events-none fixed top-0 left-0 z-[90]"
+            className="pointer-events-none fixed top-0 left-0 z-[90] will-change-transform"
             initial={{ opacity: 0, x: path.xs[0], y: path.ys[0] }}
             animate={{ opacity: 1, x: path.xs, y: path.ys }}
             exit={{ opacity: 0 }}

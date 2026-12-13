@@ -4,6 +4,22 @@ Notable changes to One Shipment, newest first. Commit hashes refer to `main` on 
 
 ## 2026-12-13
 
+### Planning a shipment: editing the brief, voice and motion
+- **Pick lists in the brief:**
+  - cargo, origin, export port, import port and destination each offer a list to choose from;
+  - typing part of a name ranks the list by best match (exact, then prefix, then word start, then letters in order), so "nhav", "jnp" or "rotter" are enough;
+  - Enter, Tab or leaving the field picks the top match;
+  - picking a cargo also sets its category;
+  - text that matches nothing is kept as typed.
+- **Voice:**
+  - lines are spoken as sentence-sized pieces queued back to back, so long lines no longer clip or stall;
+  - a slow-starting natural voice gets 4.5 s instead of 1.5 s before the captions go on alone, and the captions no longer cut a voice off mid-word;
+  - a speed change applies from the next line instead of restarting the current one;
+  - natural Indian English voices are preferred, at a slightly slower default rate.
+- **Smoother motion:**
+  - the guide cursor plans its path in the same render as each move, removing a one-frame hitch;
+  - the caption bar no longer blurs the live 3D scene behind it, and only the words re-render as they are spoken.
+
 ### Outside view: interacting with the routes
 - **Route probe:**
   - pointing at any live route shows a ring and beam on the globe, with a read-out of the leg, when the box passes that spot and how far along it is;

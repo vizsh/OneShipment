@@ -2,12 +2,13 @@
  * The brief: what the autopilot understood, every field editable. Assumed values have a
  * dotted underline and say why. Up to four follow-up chips, then Start.
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Cpu, Play, WifiOff } from 'lucide-react';
 import clsx from 'clsx';
 
 import { startRun } from '@/autopilot/controller';
-import { findPlaces, toPlace, toPort } from '@/autopilot/gazetteer';
+import { bestOption, COMMODITY_OPTIONS, PLACE_OPTIONS, PORT_OPTIONS, rankOptions, type Option } from '@/autopilot/catalog';
+import { toPlace, toPort, type GazPlace } from '@/autopilot/gazetteer';
 import { applyAnswers } from '@/autopilot/localParser';
 import { plan, questions } from '@/autopilot/planner';
 import { useAutopilot } from '@/autopilot/store';
@@ -68,7 +69,13 @@ export function BriefCard() {
 
       <dl className="grid grid-cols-[88px_1fr] items-center gap-x-2 gap-y-1.5 text-[12.5px]">
         <Row label="Cargo">
-          <Text value={intent.commodity ?? ''} placeholder="What is it?" onCommit={(v) => v && edit({ commodity: v })} />
+          <Combo
+            value={intent.commodity ?? ''}
+            placeholder="What is it?"
+            options={COMMODITY_OPTIONS}
+            onPick={(c) => edit({ commodity: c.name, cargoCategory: c.category })}
+            onFree={(v) => v && edit({ commodity: v })}
+          />
         </Row>
         <Row label="Category">
           <select value={intent.cargoCategory} onChange={(e) => edit({ cargoCategory: e.target.value as ShipmentIntent['cargoCategory'] })} className="w-full rounded-md bg-transparent py-0.5 text-ink outline-none hover:bg-slate-900/[0.04]">
@@ -212,13 +219,144 @@ function Text({ value, placeholder, onCommit, mono, assumed, title }: { value: s
 
 function PlaceField({ place, port, onCommit }: { place: Place | Port | null; port?: boolean; onCommit: (p: Place | Port | null) => void }) {
   const label = place ? `${place.name}${place.locode ? ` (${place.locode})` : ''}` : '';
-  const commit = (text: string) => {
+  const pick = (hit: GazPlace) => onCommit(port ? toPort(hit, false) : toPlace(hit, place?.kind));
+  const free = (text: string) => {
     if (!text) return onCommit(null);
-    const hit = findPlaces(text)[0]?.place;
-    if (hit) return onCommit(port ? toPort(hit, false) : toPlace(hit, place?.kind));
     const name = text.replace(/\s*\([A-Z]{5}\)\s*$/, '');
     const plain: Place = { name, region: null, country: place?.country ?? 'IN', kind: place?.kind ?? (port ? 'port' : 'city'), locode: null, assumed: false };
     onCommit(port ? { ...plain, alternatives: [] } : plain);
   };
-  return <Text value={label} placeholder="Not given" assumed={place?.assumed} title={place?.assumed ? 'Assumed. Edit if this is wrong.' : undefined} onCommit={commit} />;
+  return (
+    <Combo
+      value={label}
+      placeholder="Not given"
+      options={port ? PORT_OPTIONS : PLACE_OPTIONS}
+      assumed={place?.assumed}
+      title={place?.assumed ? 'Assumed. Edit if this is wrong.' : undefined}
+      onPick={pick}
+      onFree={free}
+    />
+  );
+}
+
+/**
+ * A field with a pick list. Focus shows the list; typing ranks it by the best match, so
+ * half a name is enough. Enter, Tab or leaving the field picks the top match; arrows move
+ * through the list; Esc restores the old value. Text that matches nothing is kept as typed.
+ */
+function Combo<T>({
+  value,
+  placeholder,
+  options,
+  onPick,
+  onFree,
+  assumed,
+  title,
+}: {
+  value: string;
+  placeholder?: string;
+  options: Option<T>[];
+  onPick: (v: T) => void;
+  onFree: (text: string) => void;
+  assumed?: boolean;
+  title?: string;
+}) {
+  const [v, setV] = useState(value);
+  const [prev, setPrev] = useState(value);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [typed, setTyped] = useState(false);
+  const id = useId();
+  if (value !== prev) {
+    setPrev(value);
+    setV(value);
+  }
+  const ranked = rankOptions(typed ? v : '', options, 7);
+
+  const choose = (o: Option<T>) => {
+    setOpen(false);
+    setTyped(false);
+    setV(o.label);
+    onPick(o.value);
+  };
+  const commit = () => {
+    setOpen(false);
+    if (!typed || v === value) {
+      setV(value);
+      return;
+    }
+    setTyped(false);
+    const text = v.trim();
+    if (!text) return onFree('');
+    const best = bestOption(text, options);
+    if (best) choose(best);
+    else onFree(text);
+  };
+
+  return (
+    <div className="relative">
+      <input
+        value={v}
+        title={title}
+        placeholder={placeholder}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-autocomplete="list"
+        onFocus={(e) => {
+          setOpen(true);
+          setActive(0);
+          e.target.select();
+        }}
+        onChange={(e) => {
+          setV(e.target.value);
+          setTyped(true);
+          setOpen(true);
+          setActive(0);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setOpen(true);
+            setActive((a) => (ranked.length ? (a + (e.key === 'ArrowDown' ? 1 : -1) + ranked.length) % ranked.length : 0));
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const o = ranked[active]?.option;
+            if (open && o && (typed || active > 0)) choose(o);
+            else commit();
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === 'Escape') {
+            setV(value);
+            setTyped(false);
+            setOpen(false);
+          }
+        }}
+        className={clsx(
+          'w-full min-w-0 rounded-md bg-transparent px-1 py-0.5 text-ink outline-none placeholder:text-crimson/70 hover:bg-slate-900/[0.04] focus:bg-slate-900/[0.05]',
+          assumed && 'underline decoration-subtle decoration-dotted underline-offset-4',
+        )}
+      />
+      {open && ranked.length > 0 && (
+        <ul id={id} role="listbox" className="absolute top-full right-0 left-0 z-50 mt-1 max-h-[220px] overflow-y-auto rounded-lg bg-paper py-1 shadow-[0_10px_30px_-8px_rgb(15_23_42/0.35),inset_0_0_0_1px_var(--hud-ring)]">
+          {ranked.map(({ option }, i) => (
+            <li
+              key={option.label + (option.hint ?? '')}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(option);
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={clsx('flex cursor-pointer items-baseline justify-between gap-2 px-2.5 py-1.5 text-[12.5px]', i === active ? 'bg-slate-900/[0.06] text-ink' : 'text-ink/85')}
+            >
+              <span className="truncate">{option.label}</span>
+              {option.hint && <span className="num shrink-0 text-[11px] text-subtle">{option.hint}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

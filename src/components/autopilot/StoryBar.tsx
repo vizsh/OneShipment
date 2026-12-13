@@ -15,7 +15,6 @@ import { useIsMobile } from '@/components/shell/layout';
 export function StoryBar() {
   const status = useAutopilot((s) => s.status);
   const line = useNarration((s) => s.line);
-  const progress = useNarration((s) => s.progress);
   const captionsOn = useNarration((s) => s.captionsOn);
   const mobile = useIsMobile();
   const show = isActive(status) || !!line;
@@ -38,7 +37,7 @@ export function StoryBar() {
         >
           <div
             className={clsx(
-              'pointer-events-auto w-full overflow-hidden rounded-[10px] border border-white/10 bg-[rgb(20_26_24/0.92)] text-white shadow-[0_18px_48px_-18px_rgb(0_0_0/0.6)] backdrop-blur-md',
+              'pointer-events-auto w-full overflow-hidden rounded-[10px] border border-white/10 bg-[rgb(20_26_24/0.96)] text-white shadow-[0_18px_48px_-18px_rgb(0_0_0/0.6)]',
               captionsOn ? 'max-w-[720px]' : 'max-w-max',
             )}
           >
@@ -49,7 +48,7 @@ export function StoryBar() {
             </div>
             {captionsOn && (
               <p className="min-h-[2.6em] px-3.5 pb-3 text-[15px] leading-[1.45] font-medium max-sm:text-[13.5px]" aria-live="polite" data-testid="story-line">
-                {line ? <Spoken text={line.text} progress={progress} /> : <span className="text-white/45">…</span>}
+                {line ? <Spoken text={line.text} /> : <span className="text-white/45">…</span>}
               </p>
             )}
           </div>
@@ -60,7 +59,9 @@ export function StoryBar() {
 }
 
 /** Words told so far in full white, the rest of the line dimmed. */
-function Spoken({ text, progress }: { text: string; progress: number }) {
+function Spoken({ text }: { text: string }) {
+  // Subscribed here, so a new word re-renders two spans, not the whole bar.
+  const progress = useNarration((s) => s.progress);
   const cut = Math.min(text.length, progress);
   return (
     <>
